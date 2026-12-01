@@ -9,6 +9,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.CalendarContract;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -17,6 +18,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +43,29 @@ final class CalendarSync {
 
     static boolean hasPermission(Context c) {
         return c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Afspraak-sleutels van een zitting (ook de oude losse sleutel uit versie 2). */
+    private static Set<String> events(JSONObject z) {
+        Set<String> out = new LinkedHashSet<>();
+        String cal = z.optString("cal");
+        if (cal.startsWith("e")) out.add(cal);
+        JSONArray a = z.optJSONArray("events");
+        for (int i = 0; a != null && i < a.length(); i++) out.add(a.optString(i));
+        return out;
+    }
+
+    private static boolean intersects(Set<String> a, Set<String> b) {
+        for (String x : b) if (a.contains(x)) return true;
+        return false;
+    }
+
+    /** Nog niets ingevuld of afgevinkt. */
+    private static boolean isEmpty(JSONObject z) {
+        JSONArray zaken = z.optJSONArray("zaken");
+        JSONObject checks = z.optJSONObject("checks");
+        return (zaken == null || zaken.length() == 0) && (checks == null || checks.length() == 0)
+                && z.optString("uitspraak").trim().isEmpty() && !z.optBoolean("done");
     }
 
     /** @return aantal nieuw aangemaakte zittingen, of NO_PERMISSION / NO_CALENDAR. */
@@ -71,7 +98,8 @@ final class CalendarSync {
         }
 
         // 2. Komende afspraken (een jaar vooruit)
-        long now = System.currentTimeMillis();
+        // Vanaf vandaag 00:00, zodat ochtend en middag van vandaag samen blijven
+        long now = java.time.LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
         Uri.Builder ub = CalendarContract.Instances.CONTENT_URI.buildUpon();
         ContentUris.appendId(ub, now);
         ContentUris.appendId(ub, now + 400L * 24 * 3600 * 1000);
@@ -79,11 +107,9 @@ final class CalendarSync {
         for (int i = 0; i < ids.size(); i++) sel.append(i == 0 ? "" : ",").append(ids.get(i));
         sel.append(")");
 
-        List<JSONObject> all = Store.all(c);
-        Set<String> dismissed = Store.dismissed(c);
-        int added = 0, count = 0;
-        boolean changed = false;
-
+        // 3. Alle MK-afspraken per dag bundelen (ochtend + middag = één zitting)
+        Map<String, String[]> perDay = new LinkedHashMap<>();      // datum -> {tijd, titel}
+        Map<String, Set<String>> evPerDay = new LinkedHashMap<>(); // datum -> afspraak-sleutels
         try (Cursor cur = cr.query(ub.build(),
                 new String[]{CalendarContract.Instances.EVENT_ID,
                         CalendarContract.Instances.BEGIN,
@@ -96,7 +122,6 @@ final class CalendarSync {
                 if (!title.toUpperCase(Locale.ROOT).startsWith("MK")) continue;
                 long begin = cur.getLong(1);
                 if (begin < now) continue;
-                count++;
                 long eventId = cur.getLong(0);
                 boolean allDay = cur.getInt(4) == 1;
                 LocalDateTime dt = LocalDateTime.ofInstant(Instant.ofEpochMilli(begin),
@@ -104,28 +129,64 @@ final class CalendarSync {
                 String date = dt.toLocalDate().toString();
                 String time = allDay ? "" : String.format(Locale.ROOT, "%02d:%02d", dt.getHour(), dt.getMinute());
                 String rrule = cur.getString(3);
-                String key = (rrule == null || rrule.isEmpty()) ? "e" + eventId : "e" + eventId + ":" + date;
-
-                JSONObject existing = null;
-                for (JSONObject z : all) if (key.equals(z.optString("cal"))) { existing = z; break; }
-                try {
-                    if (existing != null) {
-                        // Afspraak verplaatst of hernoemd: bijwerken
-                        if (!date.equals(existing.optString("date")) || !time.equals(existing.optString("time"))
-                                || !title.equals(existing.optString("title"))) {
-                            existing.put("date", date);
-                            existing.put("time", time);
-                            existing.put("title", title);
-                            changed = true;
-                        }
-                    } else if (!dismissed.contains(key)) {
-                        all.add(Store.create(date, time, title, key));
-                        added++;
-                        changed = true;
-                    }
-                } catch (JSONException ignored) {}
+                String ev = (rrule == null || rrule.isEmpty()) ? "e" + eventId : "e" + eventId + ":" + date;
+                // Gesorteerd op begintijd, dus de eerste van de dag (ochtend) bepaalt tijd en titel
+                if (!perDay.containsKey(date)) perDay.put(date, new String[]{time, title});
+                evPerDay.computeIfAbsent(date, d -> new LinkedHashSet<>()).add(ev);
             }
         }
+
+        List<JSONObject> all = Store.all(c);
+        Set<String> dismissed = Store.dismissed(c);
+        int added = 0;
+        boolean changed = false;
+
+        for (Map.Entry<String, String[]> e : perDay.entrySet()) {
+            String date = e.getKey(), time = e.getValue()[0], title = e.getValue()[1];
+            Set<String> evs = evPerDay.get(date);
+            String key = "d" + date;
+            try {
+                // Bestaande zitting: zelfde dag, of (verplaatst) een van dezelfde afspraken
+                JSONObject match = null;
+                for (JSONObject z : all) if (key.equals(z.optString("cal"))) { match = z; break; }
+                if (match == null) {
+                    for (JSONObject z : all) {
+                        if (z.optString("cal").isEmpty()) continue;
+                        if (intersects(events(z), evs)) { match = z; break; }
+                    }
+                }
+                if (match != null) {
+                    if (!date.equals(match.optString("date")) || !time.equals(match.optString("time"))
+                            || !title.equals(match.optString("title")) || !key.equals(match.optString("cal"))) {
+                        match.put("date", date);
+                        match.put("time", time);
+                        match.put("title", title);
+                        match.put("cal", key);
+                        changed = true;
+                    }
+                    match.put("events", new JSONArray(evs));
+                } else if (!dismissed.contains(key) && !intersects(dismissed, evs)) {
+                    JSONObject z = Store.create(date, time, title, key);
+                    z.put("events", new JSONArray(evs));
+                    all.add(z);
+                    match = z;
+                    added++;
+                    changed = true;
+                }
+                // Dubbele zittingen van dezelfde dag uit de vorige versie opruimen (alleen als ze leeg zijn)
+                if (match != null) {
+                    Iterator<JSONObject> it = all.iterator();
+                    while (it.hasNext()) {
+                        JSONObject z = it.next();
+                        if (z == match || !z.optString("cal").startsWith("e")) continue;
+                        if (!intersects(events(z), evs) || !isEmpty(z)) continue;
+                        it.remove();
+                        changed = true;
+                    }
+                }
+            } catch (JSONException ignored) {}
+        }
+        int count = perDay.size();
         upcoming = count;
         if (changed) Store.saveAll(c, all);
         return added;
