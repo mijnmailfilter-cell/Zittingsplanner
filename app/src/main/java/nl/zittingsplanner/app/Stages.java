@@ -1,0 +1,102 @@
+package nl.zittingsplanner.app;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** De stadia van een zitting, in volgorde. */
+final class Stages {
+    private Stages() {}
+
+    /** Eén vinkje voor de hele zitting. */
+    static final int SINGLE = 0;
+    /** Per zaak een naamveld. */
+    static final int NAMES = 1;
+    /** Eén naamveld voor de hele zitting. */
+    static final int ONE_NAME = 2;
+    /** Per zaak een vinkje, alle zaken. */
+    static final int ALL = 3;
+    /** Per zaak een vinkje, alleen inhoudelijke zaken (vonnissen). */
+    static final int VONNIS = 4;
+
+    static final class Stage {
+        final String id, title;
+        final int type;
+        Stage(String id, String title, int type) { this.id = id; this.title = title; this.type = type; }
+    }
+
+    static final Stage[] LIST = {
+            new Stage("appointeren", "Appointeren", SINGLE),
+            new Stage("verdelen", "Verdelen", NAMES),
+            new Stage("griffier", "Voorbereid door griffier", ALL),
+            new Stage("zelfvoorbereid", "Zelf voorbereid", ALL),
+            new Stage("behandeld", "Behandeld op zitting", ALL),
+            new Stage("uitspraak", "Wie doet uitspraak", ONE_NAME),
+            new Stage("vonnispv", "Vonnis / PV gemaakt door griffier", ALL),
+            new Stage("jongste", "Nagekeken door jongste", VONNIS),
+            new Stage("oudste", "Nagekeken door oudste", VONNIS),
+            new Stage("zelfnagekeken", "Zelf nagekeken", ALL),
+            new Stage("definitief", "Definitief gemaakt", ALL),
+            new Stage("uitgesproken", "Uitgesproken", VONNIS),
+            new Stage("gepubliceerd", "Gepubliceerd", VONNIS),
+    };
+
+    static boolean applies(Stage s, JSONObject zaak) {
+        return s.type != VONNIS || zaak.optBoolean("inh");
+    }
+
+    static String key(Stage s, int zaakIndex) {
+        return s.id + ":" + zaakIndex;
+    }
+
+    /** {klaar, totaal} voor één stadium. */
+    static int[] count(Stage s, JSONObject z) {
+        JSONArray zaken = z.optJSONArray("zaken");
+        JSONObject checks = z.optJSONObject("checks");
+        if (zaken == null) zaken = new JSONArray();
+        if (checks == null) checks = new JSONObject();
+        int done = 0, total = 0;
+        switch (s.type) {
+            case SINGLE:
+                total = 1;
+                if (checks.optBoolean(s.id)) done = 1;
+                break;
+            case ONE_NAME:
+                total = 1;
+                if (!z.optString("uitspraak").trim().isEmpty()) done = 1;
+                break;
+            case NAMES:
+                for (int i = 0; i < zaken.length(); i++) {
+                    total++;
+                    if (!zaken.optJSONObject(i).optString("naam").trim().isEmpty()) done++;
+                }
+                break;
+            default:
+                for (int i = 0; i < zaken.length(); i++) {
+                    if (!applies(s, zaken.optJSONObject(i))) continue;
+                    total++;
+                    if (checks.optBoolean(key(s, i))) done++;
+                }
+        }
+        return new int[]{done, total};
+    }
+
+    /** {klaar, totaal} voor de hele zitting. */
+    static int[] countAll(JSONObject z) {
+        int d = 0, t = 0;
+        for (Stage s : LIST) {
+            int[] c = count(s, z);
+            d += c[0];
+            t += c[1];
+        }
+        return new int[]{d, t};
+    }
+
+    /** Eerste stadium dat nog niet af is, of null als alles klaar is. */
+    static Stage next(JSONObject z) {
+        for (Stage s : LIST) {
+            int[] c = count(s, z);
+            if (c[1] > 0 && c[0] < c[1]) return s;
+        }
+        return null;
+    }
+}

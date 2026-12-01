@@ -1,0 +1,206 @@
+package nl.zittingsplanner.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.GridLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+/**
+ * De pop-ups voor een nieuwe zitting:
+ * aantal zaken -> eerste letter per zaak -> inhoudelijk of proforma per zaak.
+ */
+final class NewFlow {
+
+    interface Done { void onDone(JSONObject zitting); }
+
+    private final Activity a;
+    private final Done done;
+    private AlertDialog dialog;
+    private int n;
+    private String[] letters;
+    private boolean[] inh;
+
+    NewFlow(Activity a, Done done) {
+        this.a = a;
+        this.done = done;
+    }
+
+    void start() { askCount(); }
+
+    // ---------- algemene pop-up ----------
+
+    private LinearLayout box(String title, String sub) {
+        LinearLayout v = new LinearLayout(a);
+        v.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(a, 20);
+        v.setPadding(p, p, p, Ui.dp(a, 12));
+        TextView t = Ui.text(a, title, 21, Ui.TEXT, true);
+        v.addView(t);
+        if (sub != null) {
+            TextView s = Ui.text(a, sub, 14, Ui.DIM, false);
+            s.setPadding(0, Ui.dp(a, 4), 0, 0);
+            v.addView(s);
+        }
+        return v;
+    }
+
+    private GridLayout grid(int cols) {
+        GridLayout g = new GridLayout(a);
+        g.setColumnCount(cols);
+        g.setUseDefaultMargins(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(a, 16);
+        g.setLayoutParams(lp);
+        return g;
+    }
+
+    private void addCell(GridLayout g, View cell) {
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                GridLayout.spec(GridLayout.UNDEFINED, 1f),
+                GridLayout.spec(GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
+        int m = Ui.dp(a, 4);
+        lp.setMargins(m, m, m, m);
+        g.addView(cell, lp);
+    }
+
+    /** Onderste rij met "Terug" en "Annuleren". */
+    private LinearLayout footer(Runnable back) {
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.END);
+        row.setPadding(0, Ui.dp(a, 14), 0, 0);
+        if (back != null) {
+            TextView b = Ui.button(a, "‹ Terug", Ui.CARD2, 15);
+            b.setOnClickListener(x -> back.run());
+            row.addView(b);
+            View gap = new View(a);
+            row.addView(gap, new LinearLayout.LayoutParams(0, 1, 1f));
+        }
+        TextView c = Ui.button(a, "Annuleren", Ui.CARD2, 15);
+        c.setTextColor(Ui.DIM);
+        c.setOnClickListener(x -> close());
+        row.addView(c);
+        return row;
+    }
+
+    private void show(View content) {
+        close();
+        dialog = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setView(content)
+                .create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(Ui.round(a, Ui.CARD, 24, Ui.STROKE));
+        }
+    }
+
+    private void close() {
+        if (dialog != null) dialog.dismiss();
+        dialog = null;
+    }
+
+    // ---------- stap 1: aantal ----------
+
+    private void askCount() {
+        LinearLayout v = box("Hoeveel zaken?", null);
+        GridLayout g = grid(5);
+        for (int i = 1; i <= 10; i++) {
+            final int count = i;
+            TextView b = Ui.button(a, String.valueOf(i), Ui.CARD2, 22);
+            b.setOnClickListener(x -> {
+                n = count;
+                letters = new String[n];
+                inh = new boolean[n];
+                askLetter(0);
+            });
+            addCell(g, b);
+        }
+        v.addView(g);
+        v.addView(footer(null));
+        show(v);
+    }
+
+    // ---------- stap 2: letters ----------
+
+    private void askLetter(int i) {
+        StringBuilder sofar = new StringBuilder();
+        for (int k = 0; k < i; k++) sofar.append(k == 0 ? "" : "  ").append(letters[k]);
+        String sub = "Zaak " + (i + 1) + " van " + n
+                + (i > 0 ? "   ·   tot nu toe: " + sofar : "");
+        LinearLayout v = box("Wat is de eerste letter van zaak " + (i + 1) + "?", sub);
+        GridLayout g = grid(7);
+        for (char ch = 'A'; ch <= 'Z'; ch++) {
+            final String l = String.valueOf(ch);
+            TextView b = Ui.button(a, l, Ui.CARD2, 19);
+            int p = Ui.dp(a, 10);
+            b.setPadding(0, p, 0, p);
+            b.setOnClickListener(x -> {
+                letters[i] = l;
+                if (i + 1 < n) askLetter(i + 1);
+                else askType(0);
+            });
+            addCell(g, b);
+        }
+        v.addView(g);
+        v.addView(footer(() -> {
+            if (i == 0) askCount();
+            else askLetter(i - 1);
+        }));
+        show(v);
+    }
+
+    // ---------- stap 3: inhoudelijk of proforma ----------
+
+    private void askType(int i) {
+        LinearLayout v = box("Zaak " + (i + 1) + "  ·  " + letters[i],
+                "Inhoudelijk of proforma?   (" + (i + 1) + " van " + n + ")");
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, Ui.dp(a, 18), 0, 0);
+
+        TextView ja = Ui.button(a, "Inhoudelijk", Ui.ACCENT, 18);
+        ja.setTextColor(Ui.BG);
+        TextView pf = Ui.button(a, "Proforma", Ui.PROFORMA, 18);
+        pf.setTextColor(Ui.BG);
+        int h = Ui.dp(a, 22);
+        ja.setPadding(0, h, 0, h);
+        pf.setPadding(0, h, 0, h);
+
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        l1.rightMargin = Ui.dp(a, 6);
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        l2.leftMargin = Ui.dp(a, 6);
+        row.addView(ja, l1);
+        row.addView(pf, l2);
+
+        View.OnClickListener pick = x -> {
+            inh[i] = (x == ja);
+            if (i + 1 < n) askType(i + 1);
+            else finish();
+        };
+        ja.setOnClickListener(pick);
+        pf.setOnClickListener(pick);
+
+        v.addView(row);
+        v.addView(footer(() -> {
+            if (i == 0) askLetter(n - 1);
+            else askType(i - 1);
+        }));
+        show(v);
+    }
+
+    private void finish() {
+        close();
+        JSONObject z = Store.create(letters, inh);
+        Store.put(a, z);
+        done.onDone(z);
+    }
+}

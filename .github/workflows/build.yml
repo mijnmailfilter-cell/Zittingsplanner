@@ -1,0 +1,51 @@
+name: App bouwen
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Ondertekeningssleutel ontsleutelen
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Secret SIGNING_PASSWORD ontbreekt (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:SIGNING_PASSWORD -in app/release.keystore.enc -out app/release.keystore
+
+      - name: APK bouwen
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: APK hernoemen
+        run: cp app/build/outputs/apk/release/app-release.apk Zittingsplanner.apk
+
+      - name: Release maken met de APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Zittingsplanner versie ${{ github.run_number }}
+          body: Download Zittingsplanner.apk op je telefoon en installeer hem.
+          files: Zittingsplanner.apk
+          make_latest: true
