@@ -61,6 +61,10 @@ final class Stages {
                 if (checks.optBoolean(s.id)) done = 1;
                 break;
             case ONE_NAME:
+                // Uitspraak alleen als er minstens één inhoudelijke zaak is
+                boolean anyInh = false;
+                for (int i = 0; i < zaken.length(); i++) if (zaken.optJSONObject(i).optBoolean("inh")) anyInh = true;
+                if (!anyInh) break;
                 total = 1;
                 if (!z.optString("uitspraak").trim().isEmpty()) done = 1;
                 break;
