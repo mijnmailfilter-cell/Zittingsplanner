@@ -10,6 +10,19 @@ Android-app om per zitting bij te houden welke stappen al gedaan zijn.
 
 De zitting krijgt de datum van vandaag; tik bovenaan op de datum om die te wijzigen.
 
+## Uit je agenda
+De app leest (na toestemming) de agenda **WERK** op je telefoon. Elke komende afspraak
+waarvan de titel met **MK** begint (MK, MKC1, …) wordt automatisch een zitting, met datum,
+tijd en titel. Zaken vul je daarna in via **Zaken invullen**. Verplaatst de afspraak, dan
+schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
+
+## Wijzigen
+- **✎ Zaken bewerken**: letter wijzigen (tik op de letter), inhoudelijk/proforma omzetten,
+  zaak verwijderen (✕ → Zeker?) of zaak toevoegen. De vinkjes schuiven netjes mee.
+- **Categorievinkje** rechts in de kop vinkt alle zaken in die categorie in één keer af (of uit).
+- **Zitting afgerond** (in de kop en op de kaart in het overzicht) vinkt de zitting als geheel
+  af zonder de categorieën te veranderen. Afgeronde zittingen staan grijs onder **Afgerond**.
+
 ## De lijst
 | Stadium | Wat |
 |---|---|

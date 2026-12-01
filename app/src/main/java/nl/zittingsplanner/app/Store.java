@@ -10,14 +10,18 @@ import org.json.JSONObject;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Bewaart alle zittingen als JSON op de telefoon.
  *
  * Een zitting ziet er zo uit:
- * { id, date: "2026-12-01", uitspraak: "naam",
+ * { id, date: "2026-12-01", time: "09:30", title: "MKC1", cal: "agenda-sleutel",
+ *   done: false, uitspraak: "naam",
  *   zaken: [ { l: "A", inh: true, naam: "..." }, ... ],
  *   checks: { "appointeren": true, "griffier:0": true, ... } }
  */
@@ -26,24 +30,23 @@ final class Store {
 
     private static final String PREFS = "zittingen";
     private static final String KEY = "all";
+    private static final String DISMISSED = "dismissed";
     static final Locale NL = new Locale("nl", "NL");
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    static List<JSONObject> all(Context c) {
+    static synchronized List<JSONObject> all(Context c) {
         List<JSONObject> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(prefs(c).getString(KEY, "[]"));
             for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
         } catch (JSONException ignored) {}
-        // Nieuwste datum bovenaan
-        out.sort((x, y) -> y.optString("date").compareTo(x.optString("date")));
         return out;
     }
 
-    private static void saveAll(Context c, List<JSONObject> list) {
+    static synchronized void saveAll(Context c, List<JSONObject> list) {
         JSONArray a = new JSONArray();
         for (JSONObject o : list) a.put(o);
         prefs(c).edit().putString(KEY, a.toString()).apply();
@@ -54,7 +57,7 @@ final class Store {
         return null;
     }
 
-    static void put(Context c, JSONObject z) {
+    static synchronized void put(Context c, JSONObject z) {
         List<JSONObject> list = all(c);
         long id = z.optLong("id");
         boolean found = false;
@@ -65,30 +68,89 @@ final class Store {
         saveAll(c, list);
     }
 
-    static void delete(Context c, long id) {
+    static synchronized void delete(Context c, JSONObject z) {
+        String cal = z.optString("cal");
+        if (!cal.isEmpty()) {
+            // Niet opnieuw uit de agenda halen
+            Set<String> d = new HashSet<>(prefs(c).getStringSet(DISMISSED, new HashSet<>()));
+            d.add(cal);
+            prefs(c).edit().putStringSet(DISMISSED, d).apply();
+        }
         List<JSONObject> list = all(c);
+        long id = z.optLong("id");
         list.removeIf(o -> o.optLong("id") == id);
         saveAll(c, list);
     }
 
-    static JSONObject create(String[] letters, boolean[] inhoudelijk) {
+    static Set<String> dismissed(Context c) {
+        return prefs(c).getStringSet(DISMISSED, new HashSet<>());
+    }
+
+    private static long lastId = 0;
+
+    private static synchronized long newId() {
+        long id = System.currentTimeMillis();
+        if (id <= lastId) id = lastId + 1;
+        lastId = id;
+        return id;
+    }
+
+    static JSONObject create(String date, String time, String title, String cal) {
         JSONObject z = new JSONObject();
         try {
-            z.put("id", System.currentTimeMillis());
-            z.put("date", LocalDate.now().toString());
+            z.put("id", newId());
+            z.put("date", date);
+            z.put("time", time);
+            z.put("title", title);
+            z.put("cal", cal);
+            z.put("done", false);
             z.put("uitspraak", "");
-            JSONArray zaken = new JSONArray();
-            for (int i = 0; i < letters.length; i++) {
-                JSONObject k = new JSONObject();
-                k.put("l", letters[i]);
-                k.put("inh", inhoudelijk[i]);
-                k.put("naam", "");
-                zaken.put(k);
-            }
-            z.put("zaken", zaken);
+            z.put("zaken", new JSONArray());
             z.put("checks", new JSONObject());
         } catch (JSONException ignored) {}
         return z;
+    }
+
+    static void setZaken(JSONObject z, String[] letters, boolean[] inhoudelijk) {
+        try {
+            JSONArray zaken = new JSONArray();
+            for (int i = 0; i < letters.length; i++) zaken.put(zaak(letters[i], inhoudelijk[i]));
+            z.put("zaken", zaken);
+        } catch (JSONException ignored) {}
+    }
+
+    static JSONObject zaak(String letter, boolean inh) throws JSONException {
+        JSONObject k = new JSONObject();
+        k.put("l", letter);
+        k.put("inh", inh);
+        k.put("naam", "");
+        return k;
+    }
+
+    /** Verwijdert zaak idx en schuift de vinkjes van latere zaken op. */
+    static void removeZaak(JSONObject z, int idx) {
+        try {
+            JSONArray old = z.optJSONArray("zaken");
+            JSONArray nieuw = new JSONArray();
+            for (int i = 0; old != null && i < old.length(); i++) if (i != idx) nieuw.put(old.get(i));
+            z.put("zaken", nieuw);
+
+            JSONObject checks = z.optJSONObject("checks");
+            JSONObject nc = new JSONObject();
+            if (checks != null) {
+                Iterator<String> it = checks.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    int colon = k.lastIndexOf(':');
+                    if (colon < 0) { nc.put(k, checks.get(k)); continue; }
+                    int i = Integer.parseInt(k.substring(colon + 1));
+                    if (i == idx) continue;
+                    String stage = k.substring(0, colon);
+                    nc.put(i > idx ? stage + ":" + (i - 1) : k, checks.get(k));
+                }
+            }
+            z.put("checks", nc);
+        } catch (Exception ignored) {}
     }
 
     static String niceDate(String iso) {
@@ -99,5 +161,13 @@ final class Store {
         } catch (Exception e) {
             return iso;
         }
+    }
+
+    /** "MKC1 · 09:30" of "" */
+    static String subtitle(JSONObject z) {
+        String t = z.optString("title").trim();
+        String time = z.optString("time").trim();
+        if (t.isEmpty()) return time;
+        return time.isEmpty() ? t : t + "  ·  " + time;
     }
 }

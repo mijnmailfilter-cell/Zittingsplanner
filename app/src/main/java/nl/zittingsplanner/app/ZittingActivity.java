@@ -70,6 +70,8 @@ public class ZittingActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        if (zaken.length() == 0) body.addView(emptyCard());
+
         for (Stages.Stage s : Stages.LIST) {
             int[] c = Stages.count(s, z);
             if (c[1] == 0) continue; // bv. geen vonnissen: stadium weglaten
@@ -108,6 +110,8 @@ public class ZittingActivity extends Activity {
 
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
+        String sub = Store.subtitle(z);
+        if (!sub.isEmpty()) titles.addView(Ui.text(this, sub, 14, Ui.ACCENT, true));
         dateView = Ui.text(this, Store.niceDate(z.optString("date")), 20, Ui.TEXT, true);
         titles.addView(dateView);
         TextView hint = Ui.text(this, "tik om datum te wijzigen", 12, Ui.DIM, false);
@@ -126,6 +130,41 @@ public class ZittingActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 6));
         blp.topMargin = Ui.dp(this, 10);
         h.addView(totalBar, blp);
+
+        // Zaken bewerken + hele zitting afvinken
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, Ui.dp(this, 10), 0, 0);
+        if (zaken.length() > 0) {
+            TextView edit = Ui.button(this, "✎  Zaken bewerken", Ui.CARD2, 14);
+            int py = Ui.dp(this, 9);
+            edit.setPadding(Ui.dp(this, 14), py, Ui.dp(this, 14), py);
+            edit.setOnClickListener(v -> new NewFlow(this, x -> {}).edit(z, this::recreate));
+            actions.addView(edit);
+        }
+        actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        LinearLayout doneBox = new LinearLayout(this);
+        doneBox.setOrientation(LinearLayout.HORIZONTAL);
+        doneBox.setGravity(Gravity.CENTER_VERTICAL);
+        int pp = Ui.dp(this, 6);
+        doneBox.setPadding(Ui.dp(this, 12), pp, pp, pp);
+        doneBox.setBackground(Ui.ripple(this, Ui.CARD, 12, Ui.STROKE));
+        TextView doneLbl = Ui.text(this, "Zitting afgerond", 14, Ui.TEXT, true);
+        doneBox.addView(doneLbl);
+        CheckBox doneCb = new CheckBox(this);
+        doneCb.setButtonTintList(ColorStateList.valueOf(Ui.OK));
+        doneCb.setChecked(z.optBoolean("done"));
+        doneLbl.setTextColor(doneCb.isChecked() ? Ui.OK : Ui.TEXT);
+        doneCb.setOnCheckedChangeListener((v, on) -> {
+            try { z.put("done", on); } catch (JSONException ignored) {}
+            doneLbl.setTextColor(on ? Ui.OK : Ui.TEXT);
+            save();
+        });
+        doneBox.addView(doneCb);
+        doneBox.setOnClickListener(v -> doneCb.toggle());
+        actions.addView(doneBox);
+        h.addView(actions);
         return h;
     }
 
@@ -139,6 +178,28 @@ public class ZittingActivity extends Activity {
                     save();
                     dateView.setText(Store.niceDate(iso));
                 }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()).show();
+    }
+
+    private View emptyCard() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 16);
+        c.setPadding(p, p, p, p);
+        c.setBackground(Ui.round(this, Ui.CARD, 18, Ui.ACCENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 10);
+        c.setLayoutParams(lp);
+        c.addView(Ui.text(this, "Nog geen zaken ingevuld", 17, Ui.TEXT, true));
+        TextView t = Ui.text(this, "Deze zitting komt uit je agenda. Vul het aantal zaken, de letters en inhoudelijk/proforma in.",
+                14, Ui.DIM, false);
+        t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 12));
+        c.addView(t);
+        TextView b = Ui.button(this, "Zaken invullen", Ui.ACCENT, 17);
+        b.setTextColor(Ui.BG);
+        b.setOnClickListener(v -> new NewFlow(this, x -> recreate()).fill(z));
+        c.addView(b);
+        return c;
     }
 
     // ---------- stadium ----------
@@ -162,6 +223,26 @@ public class ZittingActivity extends Activity {
         head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView counter = Ui.text(this, "", 14, Ui.DIM, true);
         head.addView(counter);
+        final List<CheckBox> rowBoxes = new ArrayList<>();
+        final CheckBox all;
+        if (s.type == Stages.ALL || s.type == Stages.VONNIS) {
+            // Eén vinkje dat de hele categorie in één keer (af)vinkt
+            all = new CheckBox(this);
+            all.setButtonTintList(ColorStateList.valueOf(Ui.OK));
+            all.setScaleX(1.25f);
+            all.setScaleY(1.25f);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            alp.leftMargin = Ui.dp(this, 10);
+            head.addView(all, alp);
+            all.setOnClickListener(v -> {
+                boolean on = all.isChecked();
+                for (CheckBox cb : rowBoxes) cb.setChecked(on);
+            });
+            head.setPadding(head.getPaddingLeft(), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+        } else {
+            all = null;
+        }
         card.addView(head);
 
         LinearLayout rows = new LinearLayout(this);
@@ -171,7 +252,7 @@ public class ZittingActivity extends Activity {
 
         switch (s.type) {
             case Stages.SINGLE:
-                rows.addView(checkRow(s.id, null, "Gedaan", null, -1));
+                rows.addView(checkRow(s.id, null, "Gedaan", null, -1, rowBoxes));
                 break;
             case Stages.ONE_NAME:
                 rows.addView(oneNameRow());
@@ -184,7 +265,7 @@ public class ZittingActivity extends Activity {
                     JSONObject k = zaken.optJSONObject(i);
                     if (!Stages.applies(s, k)) continue;
                     rows.addView(checkRow(Stages.key(s, i), k, "Zaak " + (i + 1),
-                            s.id.equals("vonnispv") ? (k.optBoolean("inh") ? "vonnis" : "PV") : null, i));
+                            s.id.equals("vonnispv") ? (k.optBoolean("inh") ? "vonnis" : "PV") : null, i, rowBoxes));
                 }
         }
 
@@ -199,6 +280,7 @@ public class ZittingActivity extends Activity {
             counter.setText((klaar ? "✓  " : "") + c[0] + "/" + c[1] + arrow);
             counter.setTextColor(klaar ? Ui.OK : Ui.DIM);
             title.setTextColor(klaar ? Ui.OK : Ui.TEXT);
+            if (all != null) all.setChecked(klaar);
         });
         head.setOnClickListener(v -> {
             rows.setVisibility(rows.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
@@ -240,7 +322,7 @@ public class ZittingActivity extends Activity {
         sub.setText(s);
     }
 
-    private View checkRow(String key, JSONObject k, String main, String extra, int index) {
+    private View checkRow(String key, JSONObject k, String main, String extra, int index, List<CheckBox> boxes) {
         LinearLayout row = zaakLabel(k, main, extra, index);
         int p = Ui.dp(this, 8);
         row.setPadding(p, p, Ui.dp(this, 2), p);
@@ -259,6 +341,7 @@ public class ZittingActivity extends Activity {
             refreshCounts();
         });
         row.addView(cb);
+        boxes.add(cb);
         row.setOnClickListener(v -> cb.toggle());
         return row;
     }
@@ -332,7 +415,7 @@ public class ZittingActivity extends Activity {
                 .setTitle("Zitting verwijderen?")
                 .setMessage(Store.niceDate(z.optString("date")))
                 .setPositiveButton("Verwijderen", (d, w) -> {
-                    Store.delete(this, z.optLong("id"));
+                    Store.delete(this, z);
                     finish();
                 })
                 .setNegativeButton("Annuleren", null)
