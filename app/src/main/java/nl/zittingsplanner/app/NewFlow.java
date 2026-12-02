@@ -40,7 +40,19 @@ final class NewFlow {
         askCount();
     }
 
-    void start() { askCount(); }
+    private String chosenDate;
+
+    /** Nieuwe zitting: eerst de datum kiezen, dan de zaken. */
+    void start() {
+        java.time.LocalDate d = java.time.LocalDate.now().plusDays(1);
+        android.app.DatePickerDialog dp = new android.app.DatePickerDialog(a, R.style.DialogTheme,
+                (view, y, m, day) -> {
+                    chosenDate = java.time.LocalDate.of(y, m + 1, day).toString();
+                    askCount();
+                }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth());
+        dp.setTitle("Datum van de zitting");
+        dp.show();
+    }
 
     // ---------- algemene pop-up ----------
 
@@ -126,7 +138,8 @@ final class NewFlow {
 
     private void askCount() {
         LinearLayout v = box("Hoeveel zaken?",
-                target == null ? null : Store.niceDate(target.optString("date"))
+                target == null ? (chosenDate == null ? null : Store.niceDate(chosenDate))
+                        : Store.niceDate(target.optString("date"))
                         + (Store.dagdeel(target).isEmpty() ? "" : "  ·  " + Store.dagdeel(target)));
         GridLayout g = grid(5);
         for (int i = 1; i <= 10; i++) {
@@ -240,7 +253,7 @@ final class NewFlow {
     private void finish(String dagdeel) {
         close();
         JSONObject z = target != null ? target
-                : Store.create(java.time.LocalDate.now().toString(), "", "", "");
+                : Store.create(chosenDate != null ? chosenDate : java.time.LocalDate.now().toString(), "", "", "");
         if (dagdeel != null) {
             try { z.put("dagdeel", dagdeel); } catch (JSONException ignored) {}
         }

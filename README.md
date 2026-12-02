@@ -10,13 +10,12 @@ eerste zitting van die maand springt en tijdens scrollen meeloopt.
 Lettertype: Inter (SIL Open Font License, zie `licenses/`).
 
 ## Nieuwe zitting
-1. Tik op de ronde **+** rechtsboven.
+1. Tik op de ronde **+** rechtsboven en kies de datum.
 2. Kies het aantal zaken (1–10).
 3. Tik per zaak de eerste letter aan (met **‹ Terug** herstel je een vergissing).
 4. Kies per zaak **Inhoudelijk** of **Proforma**.
 5. Kies **Hele dag**, **Ochtend** of **Middag** (agenda-zittingen krijgen dit automatisch).
 
-De zitting krijgt de datum van vandaag; tik bovenaan op de datum om die te wijzigen.
 
 ## Uit je agenda
 De app leest (na toestemming) de agenda **WERK** op je telefoon. Elke komende afspraak
