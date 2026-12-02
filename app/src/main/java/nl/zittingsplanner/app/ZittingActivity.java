@@ -74,10 +74,14 @@ public class ZittingActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
 
-        for (Stages.Stage s : Stages.LIST) {
-            int[] c = Stages.count(s, z);
-            if (c[1] == 0) continue; // bv. geen vonnissen: stadium weglaten
-            body.addView(section(s));
+        if (Stages.isSimple(z)) {
+            body.addView(simpleList());
+        } else {
+            for (Stages.Stage s : Stages.LIST) {
+                int[] c = Stages.count(s, z);
+                if (c[1] == 0) continue; // bv. geen vonnissen: stadium weglaten
+                body.addView(section(s));
+            }
         }
 
         TextView del = Ui.button(this, "Zitting verwijderen", Ui.BG, 15);
@@ -142,7 +146,7 @@ public class ZittingActivity extends Activity {
         r1.setOrientation(LinearLayout.HORIZONTAL);
         r1.setGravity(Gravity.CENTER_VERTICAL);
         r1.setPadding(0, Ui.dp(this, 6), 0, 0);
-        weekdayView = Ui.text(this, weekday(d), 18, ink, Ui.REGULAR);
+        weekdayView = Ui.text(this, dayLine(d), 18, ink, Ui.REGULAR);
         r1.addView(weekdayView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         dagdeelChip = Ui.chip(this, "", ink, bg);
         paintDagdeel();
@@ -176,6 +180,62 @@ public class ZittingActivity extends Activity {
     }
 
     private TextView weekdayView;
+
+    /** "Maandag" of, bij PR/Kanton, "Maandag  ·  PR". */
+    private String dayLine(LocalDate d) {
+        String soort = z.optString("soort").trim();
+        return weekday(d) + (soort.isEmpty() ? "" : "  ·  " + soort);
+    }
+
+    /** PR / Kanton: één kaart met de hele afvinklijst. */
+    private View simpleList() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.round(this, Ui.CARD, 24, 0));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.topMargin = Ui.dp(this, 10);
+        card.setLayoutParams(clp);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Ui.dp(this, 16), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+        TextView title = Ui.text(this, "Afvinklijst", 17, Ui.TEXT, Ui.MEDIUM);
+        head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView counter = Ui.text(this, "", 14, Ui.DIM, true);
+        head.addView(counter);
+        final List<CheckBox> boxes = new ArrayList<>();
+        final CheckBox all = new CheckBox(this);
+        all.setButtonTintList(ColorStateList.valueOf(ink));
+        all.setScaleX(1.25f);
+        all.setScaleY(1.25f);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        alp.leftMargin = Ui.dp(this, 10);
+        head.addView(all, alp);
+        all.setOnClickListener(v -> {
+            boolean on = all.isChecked();
+            for (CheckBox cb : boxes) cb.setChecked(on);
+        });
+        card.addView(head);
+
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), Ui.dp(this, 8));
+        for (Stages.Stage st : Stages.SIMPLE) rows.addView(checkRow(st.id, null, st.title, null, -1, boxes));
+        card.addView(rows);
+
+        counterUpdaters.add(() -> {
+            int[] c = Stages.countAll(z);
+            boolean klaar = c[0] == c[1];
+            counter.setText((klaar ? "✓  " : "") + c[0] + "/" + c[1]);
+            counter.setTextColor(klaar ? Ui.OK : Ui.DIM);
+            title.setTextColor(klaar ? Ui.OK : Ui.TEXT);
+            all.setChecked(klaar);
+        });
+        return card;
+    }
 
     private static String weekday(LocalDate d) {
         String w = d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, Store.NL);
@@ -213,7 +273,7 @@ public class ZittingActivity extends Activity {
                     try { z.put("date", nd.toString()); } catch (JSONException ignored) {}
                     save();
                     dateView.setText(bigDate(nd));
-                    weekdayView.setText(weekday(nd));
+                    weekdayView.setText(dayLine(nd));
                 }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()).show();
     }
 

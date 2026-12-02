@@ -132,6 +132,7 @@ final class Store {
             z.put("cal", cal);
             z.put("done", false);
             z.put("dagdeel", "");
+            z.put("soort", "");
             z.put("uitspraak", "");
             z.put("zaken", new JSONArray());
             z.put("checks", new JSONObject());

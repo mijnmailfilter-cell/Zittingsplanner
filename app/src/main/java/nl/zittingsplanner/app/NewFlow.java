@@ -50,7 +50,7 @@ final class NewFlow {
         android.app.DatePickerDialog dp = new android.app.DatePickerDialog(a, R.style.DialogTheme,
                 (view, y, m, day) -> {
                     chosenDate = java.time.LocalDate.of(y, m + 1, day).toString();
-                    askCount();
+                    askKind();
                 }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth());
         dp.setTitle("Datum van de zitting");
         dp.show();
@@ -134,6 +134,28 @@ final class NewFlow {
     private void close() {
         if (dialog != null) dialog.dismiss();
         dialog = null;
+    }
+
+    private String chosenSoort = "";
+
+    /** Soort zitting: MK (met zaken) of PR / PR gedetineerd / Kanton (korte lijst). */
+    private void askKind() {
+        LinearLayout v = box("Wat voor zitting?", Store.niceDate(chosenDate));
+        GridLayout g = grid(2);
+        String[] kinds = {"MK", "PR", "PR gedetineerd", "Kanton"};
+        for (String k : kinds) {
+            TextView b = Ui.button(a, k, Ui.CARD, 17);
+            b.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 18));
+            b.setOnClickListener(x -> {
+                chosenSoort = k.equals("MK") ? "" : k;
+                if (chosenSoort.isEmpty()) askCount();
+                else askDagdeel();
+            });
+            addCell(g, b);
+        }
+        v.addView(g);
+        v.addView(footer(null));
+        show(v);
     }
 
     // ---------- stap 1: aantal ----------
@@ -258,7 +280,7 @@ final class NewFlow {
             col.addView(b, lp);
         }
         v.addView(col);
-        v.addView(footer(() -> askType(n - 1)));
+        v.addView(footer(() -> { if (chosenSoort.isEmpty()) askType(n - 1); else askKind(); }));
         show(v);
     }
 
@@ -269,7 +291,11 @@ final class NewFlow {
         if (dagdeel != null) {
             try { z.put("dagdeel", dagdeel); } catch (JSONException ignored) {}
         }
-        Store.setZaken(z, letters, inh, notes);
+        if (target == null && !chosenSoort.isEmpty()) {
+            try { z.put("soort", chosenSoort); } catch (JSONException ignored) {}
+        } else {
+            Store.setZaken(z, letters, inh, notes);
+        }
         Store.put(a, z);
         done.onDone(z);
     }

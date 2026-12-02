@@ -305,6 +305,7 @@ public class MainActivity extends Activity {
 
     /** Eén kaart: weekdag, grote datum, dagdeel, percentage en volgende stap. */
     private View card(JSONObject z, int colorIndex, boolean first) {
+        if (Stages.isSimple(z)) return smallCard(z, colorIndex, first);
         int[] col = Ui.color(colorIndex);
         int bg = col[0], ink = col[1];
 
@@ -357,6 +358,38 @@ public class MainActivity extends Activity {
         TextView nv = Ui.text(this, next, 15, Ui.alpha(ink, 0.85f), Ui.MEDIUM);
         nv.setPadding(0, Ui.dp(this, 12), 0, 0);
         c.addView(nv);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (!first) lp.topMargin = -Ui.dp(this, OVERLAP_DP);
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    /** PR / Kanton: smalle kaart met alleen "Maandag 18 jan  |  PR ochtend". */
+    private View smallCard(JSONObject z, int colorIndex, boolean first) {
+        int[] col = Ui.color(colorIndex);
+        int bg = col[0], ink = col[1];
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.HORIZONTAL);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        int px = Ui.dp(this, 24);
+        c.setPadding(px, Ui.dp(this, 16), px, Ui.dp(this, 16 + OVERLAP_DP));
+        c.setBackground(Ui.ripple(this, bg, 26, 0));
+        c.setElevation(Ui.dp(this, 3));
+        c.setClickable(true);
+        c.setOnClickListener(v -> open(z, colorIndex));
+        c.setOnLongClickListener(v -> { confirmDelete(z); return true; });
+
+        LocalDate d;
+        try { d = LocalDate.parse(z.optString("date")); } catch (Exception e) { d = LocalDate.now(); }
+        String weekday = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Store.NL);
+        weekday = weekday.substring(0, 1).toUpperCase(Store.NL) + weekday.substring(1);
+        String mon = d.getMonth().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "");
+        String dd = Store.dagdeel(z).toLowerCase(Store.NL);
+        String text = weekday + " " + d.getDayOfMonth() + " " + mon + "   |   "
+                + z.optString("soort").trim() + (dd.isEmpty() ? "" : " " + dd);
+        c.addView(Ui.text(this, text, 17, ink, Ui.REGULAR));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);

@@ -24,6 +24,13 @@ waarvan de titel met **MK** begint (MK, MKC1, …) wordt automatisch een zitting
 tijd en titel. Zaken vul je daarna in bij **Appointeren**. Verplaatst de afspraak, dan
 schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
 
+## PR, PR gedetineerd en Kanton
+Afspraken in de WERK-agenda die beginnen met **PR** (ook "PR gedetineerd") of **Kanton** worden
+een smalle kaart: *Maandag 18 jan | PR ochtend*. Open je die, dan staat er één afvinklijst:
+appointering ontvangen, griffier check notitie, griffier voorbereid, zelf voorbereid,
+AMV's ontvangen, PV's ontvangen, AMV's nagekeken, PV's nagekeken, getekend, ingeleverd.
+Met **+** kies je na de datum zelf het soort: MK, PR, PR gedetineerd of Kanton.
+
 ## Wijzigen
 - **✎ Bewerken** (bij Appointeren): letter wijzigen (tik op de letter), omschrijving wijzigen (tik op de tekst), inhoudelijk/proforma omzetten,
   zaak verwijderen (✕ → Zeker?) of zaak toevoegen. De vinkjes schuiven netjes mee.
