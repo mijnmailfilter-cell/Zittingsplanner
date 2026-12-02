@@ -305,7 +305,8 @@ public class MainActivity extends Activity {
 
     /** Eén kaart: weekdag, grote datum, dagdeel, percentage en volgende stap. */
     private View card(JSONObject z, int colorIndex, boolean first) {
-        if (Stages.isSimple(z)) return smallCard(z, colorIndex, first);
+        // Alle zittingen (MK, PR, Kanton) als smalle kaart: "ma 18 jan  |  MK" + dagdeel
+        if (true) return smallCard(z, colorIndex, first);
         int[] col = Ui.color(colorIndex);
         int bg = col[0], ink = col[1];
 
@@ -366,7 +367,7 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    /** PR / Kanton: smalle kaart met alleen "Maandag 18 jan  |  PR ochtend". */
+    /** Smalle kaart met alleen "Maandag 18 jan  |  PR ochtend". */
     private View smallCard(JSONObject z, int colorIndex, boolean first) {
         int[] col = Ui.color(colorIndex);
         int bg = col[0], ink = col[1];
@@ -387,7 +388,8 @@ public class MainActivity extends Activity {
         String wd = d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "").toLowerCase(Store.NL);
         if (wd.length() > 2) wd = wd.substring(0, 2);
         String mon = d.getMonth().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "");
-        String text = wd + " " + d.getDayOfMonth() + " " + mon + "   |   " + z.optString("soort").trim();
+        String soort = z.optString("soort").trim();
+        String text = wd + " " + d.getDayOfMonth() + " " + mon + "   |   " + (soort.isEmpty() ? "MK" : soort);
         c.addView(Ui.text(this, text, 17, ink, Ui.REGULAR),
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         String dd = Store.dagdeel(z);

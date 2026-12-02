@@ -26,7 +26,7 @@ schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
 
 ## PR, PR gedetineerd en Kanton
 Afspraken in de WERK-agenda die beginnen met **PR** (ook "PR gedetineerd") of **Kanton** worden
-een smalle kaart: *Maandag 18 jan | PR ochtend*. Open je die, dan staat er één afvinklijst:
+een smalle kaart: *ma 18 jan | PR* met rechts het dagdeel. MK-zittingen hebben dezelfde smalle kaart (*ma 18 jan | MK*). Open je die, dan staat er één afvinklijst:
 appointering ontvangen, griffier check notitie, griffier voorbereid, zelf voorbereid,
 AMV's ontvangen, PV's ontvangen, AMV's nagekeken, PV's nagekeken, getekend, ingeleverd.
 Met **+** kies je na de datum zelf het soort: MK, PR, PR gedetineerd of Kanton.
