@@ -35,6 +35,7 @@ schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
 |---|---|
 | Appointeren | zaken invullen (aantal, letters, inhoudelijk/proforma); klaar zodra ingevuld |
 | Verdelen | naam per zaak |
+| Wensen uitgevraagd? | alleen proforma's |
 | Voorbereid door griffier | alle zaken |
 | Zelf voorbereid | alle zaken |
 | Behandeld op zitting | alle zaken |

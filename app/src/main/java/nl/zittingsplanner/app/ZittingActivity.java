@@ -240,7 +240,7 @@ public class ZittingActivity extends Activity {
         head.addView(counter);
         final List<CheckBox> rowBoxes = new ArrayList<>();
         final CheckBox all;
-        if (s.type == Stages.ALL || s.type == Stages.VONNIS) {
+        if (s.type == Stages.ALL || s.type == Stages.VONNIS || s.type == Stages.PROFORMA) {
             // Eén vinkje dat de hele categorie in één keer (af)vinkt
             all = new CheckBox(this);
             all.setButtonTintList(ColorStateList.valueOf(ink));

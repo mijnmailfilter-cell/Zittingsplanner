@@ -17,6 +17,8 @@ final class Stages {
     static final int ALL = 3;
     /** Per zaak een vinkje, alleen inhoudelijke zaken (vonnissen). */
     static final int VONNIS = 4;
+    /** Per zaak een vinkje, alleen proforma-zaken. */
+    static final int PROFORMA = 5;
 
     static final class Stage {
         final String id, title;
@@ -27,6 +29,7 @@ final class Stages {
     static final Stage[] LIST = {
             new Stage("appointeren", "Appointeren", APPOINT),
             new Stage("verdelen", "Verdelen", NAMES),
+            new Stage("wensen", "Wensen uitgevraagd?", PROFORMA),
             new Stage("griffier", "Voorbereid door griffier", ALL),
             new Stage("zelfvoorbereid", "Zelf voorbereid", ALL),
             new Stage("behandeld", "Behandeld op zitting", ALL),
@@ -41,7 +44,9 @@ final class Stages {
     };
 
     static boolean applies(Stage s, JSONObject zaak) {
-        return s.type != VONNIS || zaak.optBoolean("inh");
+        if (s.type == VONNIS) return zaak.optBoolean("inh");
+        if (s.type == PROFORMA) return !zaak.optBoolean("inh");
+        return true;
     }
 
     static String key(Stage s, int zaakIndex) {
