@@ -12,7 +12,8 @@ Lettertype: Inter (SIL Open Font License, zie `licenses/`).
 ## Nieuwe zitting
 1. Tik op de ronde **+** rechtsboven en kies de datum.
 2. Kies het aantal zaken (1–10).
-3. Tik per zaak de eerste letter aan (met **‹ Terug** herstel je een vergissing).
+3. Tik per zaak de eerste letter aan (met **‹ Terug** herstel je een vergissing). Boven de letters kun je
+   optioneel een korte omschrijving typen (bijv. *hond geslagen*); die verschijnt als "Zaak 1 (hond geslagen)".
 4. Kies per zaak **Inhoudelijk** of **Proforma**.
 5. Kies **Hele dag**, **Ochtend** of **Middag** (agenda-zittingen krijgen dit automatisch).
 
@@ -24,7 +25,7 @@ tijd en titel. Zaken vul je daarna in bij **Appointeren**. Verplaatst de afspraa
 schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
 
 ## Wijzigen
-- **✎ Zaken bewerken**: letter wijzigen (tik op de letter), inhoudelijk/proforma omzetten,
+- **✎ Bewerken** (bij Appointeren): letter wijzigen (tik op de letter), omschrijving wijzigen (tik op de tekst), inhoudelijk/proforma omzetten,
   zaak verwijderen (✕ → Zeker?) of zaak toevoegen. De vinkjes schuiven netjes mee.
 - **Categorievinkje** rechts in de kop vinkt alle zaken in die categorie in één keer af (of uit).
 - **Zitting afgerond** (in de kop en op de kaart in het overzicht) vinkt de zitting als geheel

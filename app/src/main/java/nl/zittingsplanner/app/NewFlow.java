@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -26,6 +27,7 @@ final class NewFlow {
     private int n;
     private String[] letters;
     private boolean[] inh;
+    private String[] notes;
     /** Bestaande zitting (uit de agenda) waar de zaken in moeten; null = nieuwe zitting. */
     private JSONObject target;
 
@@ -150,6 +152,7 @@ final class NewFlow {
                 n = count;
                 letters = new String[n];
                 inh = new boolean[n];
+                notes = new String[n];
                 askLetter(0);
             });
             addCell(g, b);
@@ -167,6 +170,9 @@ final class NewFlow {
         String sub = "Zaak " + (i + 1) + " van " + n
                 + (i > 0 ? "   ·   tot nu toe: " + sofar : "");
         LinearLayout v = box("Wat is de eerste letter van zaak " + (i + 1) + "?", sub);
+        // Optioneel: korte omschrijving om zaken met dezelfde letter uit elkaar te houden
+        EditText note = noteField(notes[i]);
+        v.addView(note);
         GridLayout g = grid(7);
         for (char ch = 'A'; ch <= 'Z'; ch++) {
             final String l = String.valueOf(ch);
@@ -175,6 +181,7 @@ final class NewFlow {
             b.setPadding(0, p, 0, p);
             b.setOnClickListener(x -> {
                 letters[i] = l;
+                notes[i] = note.getText().toString().trim();
                 if (i + 1 < n) askLetter(i + 1);
                 else askType(0);
             });
@@ -186,12 +193,17 @@ final class NewFlow {
             else askLetter(i - 1);
         }));
         show(v);
+        // Toetsenbord pas tonen als je zelf op het omschrijvingsveld tikt
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }
     }
 
     // ---------- stap 3: inhoudelijk of proforma ----------
 
     private void askType(int i) {
-        LinearLayout v = box("Zaak " + (i + 1) + "  ·  " + letters[i],
+        LinearLayout v = box("Zaak " + (i + 1) + "  ·  " + letters[i]
+                        + (notes[i] == null || notes[i].isEmpty() ? "" : " (" + notes[i] + ")"),
                 "Inhoudelijk of proforma?   (" + (i + 1) + " van " + n + ")");
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -257,7 +269,7 @@ final class NewFlow {
         if (dagdeel != null) {
             try { z.put("dagdeel", dagdeel); } catch (JSONException ignored) {}
         }
-        Store.setZaken(z, letters, inh);
+        Store.setZaken(z, letters, inh, notes);
         Store.put(a, z);
         done.onDone(z);
     }
@@ -301,8 +313,16 @@ final class NewFlow {
             }, this::showEditor));
             row.addView(badge, bl);
 
-            row.addView(Ui.text(a, "Zaak " + (idx + 1), 16, Ui.TEXT, false),
-                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout lbl = new LinearLayout(a);
+            lbl.setOrientation(LinearLayout.VERTICAL);
+            lbl.addView(Ui.text(a, "Zaak " + (idx + 1), 16, Ui.TEXT, false));
+            String oms = k.optString("oms").trim();
+            TextView omsView = Ui.text(a, oms.isEmpty() ? "+ omschrijving" : oms, 13,
+                    oms.isEmpty() ? Ui.FAINT : Ui.DIM, false);
+            omsView.setPadding(0, Ui.dp(a, 3), 0, 0);
+            lbl.addView(omsView);
+            lbl.setOnClickListener(x -> editNote(k, idx));
+            row.addView(lbl, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
             boolean isInh = k.optBoolean("inh");
             TextView type = Ui.button(a, isInh ? "Inhoudelijk" : "Proforma", isInh ? Ui.ACCENT : Ui.PROFORMA, 14);
@@ -389,6 +409,56 @@ final class NewFlow {
         bottom.addView(ok, okl);
         v.addView(bottom);
         show(v);
+    }
+
+    private EditText noteField(String value) {
+        EditText e = new EditText(a);
+        e.setText(value == null ? "" : value);
+        e.setHint("Korte omschrijving (optioneel), bijv. hond geslagen");
+        e.setTextColor(Ui.TEXT);
+        e.setHintTextColor(Ui.FAINT);
+        e.setTextSize(15);
+        e.setTypeface(Ui.font(a, Ui.REGULAR));
+        e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        e.setBackground(Ui.round(a, Ui.CARD, 14, 0));
+        int p = Ui.dp(a, 12);
+        e.setPadding(Ui.dp(a, 14), p, Ui.dp(a, 14), p);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(a, 14);
+        e.setLayoutParams(lp);
+        return e;
+    }
+
+    /** Omschrijving van een bestaande zaak wijzigen. */
+    private void editNote(JSONObject k, int idx) {
+        LinearLayout v = box("Omschrijving zaak " + (idx + 1) + "  ·  " + k.optString("l"), null);
+        EditText e = noteField(k.optString("oms"));
+        v.addView(e);
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, Ui.dp(a, 14), 0, 0);
+        TextView back = Ui.button(a, "‹ Terug", Ui.CARD2, 15);
+        back.setOnClickListener(x -> showEditor());
+        row.addView(back);
+        row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView save = Ui.button(a, "Opslaan", Ui.ACCENT, 15);
+        save.setTextColor(Ui.BG);
+        save.setOnClickListener(x -> {
+            try { k.put("oms", e.getText().toString().trim()); } catch (JSONException ignored) {}
+            Store.put(a, target);
+            showEditor();
+        });
+        row.addView(save);
+        v.addView(row);
+        show(v);
+        e.requestFocus();
+        e.setSelection(e.getText().length());
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        }
     }
 
     private interface OnLetter { void on(String l); }

@@ -279,7 +279,7 @@ public class ZittingActivity extends Activity {
                 for (int i = 0; i < zaken.length(); i++) {
                     JSONObject k = zaken.optJSONObject(i);
                     if (!Stages.applies(s, k)) continue;
-                    rows.addView(checkRow(Stages.key(s, i), k, "Zaak " + (i + 1),
+                    rows.addView(checkRow(Stages.key(s, i), k, Store.zaakLabel(k, i),
                             s.id.equals("vonnispv") ? (k.optBoolean("inh") ? "vonnis" : "PV") : null, i, rowBoxes));
                 }
         }
@@ -419,7 +419,7 @@ public class ZittingActivity extends Activity {
 
     private View nameRow(int i) {
         JSONObject k = zaken.optJSONObject(i);
-        LinearLayout row = zaakLabel(k, "Zaak " + (i + 1), null, -1);
+        LinearLayout row = zaakLabel(k, Store.zaakLabel(k, i), null, -1);
         int p = Ui.dp(this, 8);
         row.setPadding(p, p, p, p);
         // ondertitel hier zonder naam (die staat al in het veld)

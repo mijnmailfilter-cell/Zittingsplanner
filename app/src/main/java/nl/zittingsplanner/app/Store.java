@@ -135,10 +135,14 @@ final class Store {
         return z;
     }
 
-    static void setZaken(JSONObject z, String[] letters, boolean[] inhoudelijk) {
+    static void setZaken(JSONObject z, String[] letters, boolean[] inhoudelijk, String[] notes) {
         try {
             JSONArray zaken = new JSONArray();
-            for (int i = 0; i < letters.length; i++) zaken.put(zaak(letters[i], inhoudelijk[i]));
+            for (int i = 0; i < letters.length; i++) {
+                JSONObject k = zaak(letters[i], inhoudelijk[i]);
+                if (notes != null && notes[i] != null) k.put("oms", notes[i].trim());
+                zaken.put(k);
+            }
             z.put("zaken", zaken);
         } catch (JSONException ignored) {}
     }
@@ -148,7 +152,20 @@ final class Store {
         k.put("l", letter);
         k.put("inh", inh);
         k.put("naam", "");
+        k.put("oms", "");
         return k;
+    }
+
+    /** "Zaak 1  (hond geslagen)" — de korte omschrijving alleen als die er is. */
+    static String zaakLabel(JSONObject k, int i) {
+        String oms = k == null ? "" : k.optString("oms").trim();
+        return "Zaak " + (i + 1) + (oms.isEmpty() ? "" : "  (" + oms + ")");
+    }
+
+    /** "S (hond geslagen)" of "S". */
+    static String letterLabel(JSONObject k) {
+        String oms = k.optString("oms").trim();
+        return k.optString("l") + (oms.isEmpty() ? "" : " (" + oms + ")");
     }
 
     /** Verwijdert zaak idx en schuift de vinkjes van latere zaken op. */
