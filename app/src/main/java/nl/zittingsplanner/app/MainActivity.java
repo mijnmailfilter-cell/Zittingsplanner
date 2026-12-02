@@ -383,13 +383,15 @@ public class MainActivity extends Activity {
 
         LocalDate d;
         try { d = LocalDate.parse(z.optString("date")); } catch (Exception e) { d = LocalDate.now(); }
-        String weekday = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Store.NL);
-        weekday = weekday.substring(0, 1).toUpperCase(Store.NL) + weekday.substring(1);
+        // "ma 18 jan  |  PR" met rechts het donkere dagdeel-knopje, net als bij MK
+        String wd = d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "").toLowerCase(Store.NL);
+        if (wd.length() > 2) wd = wd.substring(0, 2);
         String mon = d.getMonth().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "");
-        String dd = Store.dagdeel(z).toLowerCase(Store.NL);
-        String text = weekday + " " + d.getDayOfMonth() + " " + mon + "   |   "
-                + z.optString("soort").trim() + (dd.isEmpty() ? "" : " " + dd);
-        c.addView(Ui.text(this, text, 17, ink, Ui.REGULAR));
+        String text = wd + " " + d.getDayOfMonth() + " " + mon + "   |   " + z.optString("soort").trim();
+        c.addView(Ui.text(this, text, 17, ink, Ui.REGULAR),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        String dd = Store.dagdeel(z);
+        if (!dd.isEmpty()) c.addView(Ui.chip(this, dd, ink, bg));
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
