@@ -13,7 +13,7 @@ Lettertype: Inter (SIL Open Font License, zie `licenses/`).
 1. Tik op de ronde **+** rechtsboven en kies de datum.
 2. Kies het aantal zaken (1–10).
 3. Tik per zaak de eerste letter aan (met **‹ Terug** herstel je een vergissing). Boven de letters kun je
-   optioneel een korte omschrijving typen (bijv. *hond geslagen*); die verschijnt als "Zaak 1 (hond geslagen)".
+   optioneel een korte omschrijving typen (bijv. *hond geslagen*); die verschijnt achter het letterrondje.
 4. Kies per zaak **Inhoudelijk** of **Proforma**.
 5. Kies **Hele dag**, **Ochtend** of **Middag** (agenda-zittingen krijgen dit automatisch).
 
@@ -41,7 +41,8 @@ schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
 | Zelf voorbereid | alle zaken |
 | Behandeld op zitting | alle zaken |
 | Wie doet uitspraak | één naam (alleen als er een inhoudelijke zaak is) |
-| Vonnis / PV gemaakt door griffier | alle zaken |
+| Vonnis gemaakt door griffier | alleen inhoudelijk |
+| PV gemaakt door griffier | alleen proforma's |
 | Nagekeken door jongste | alleen inhoudelijk |
 | Nagekeken door oudste | alleen inhoudelijk |
 | Zelf nagekeken | alle zaken |

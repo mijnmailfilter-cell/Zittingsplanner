@@ -315,11 +315,10 @@ final class NewFlow {
 
             LinearLayout lbl = new LinearLayout(a);
             lbl.setOrientation(LinearLayout.VERTICAL);
-            lbl.addView(Ui.text(a, "Zaak " + (idx + 1), 16, Ui.TEXT, false));
             String oms = k.optString("oms").trim();
-            TextView omsView = Ui.text(a, oms.isEmpty() ? "+ omschrijving" : oms, 13,
-                    oms.isEmpty() ? Ui.FAINT : Ui.DIM, false);
-            omsView.setPadding(0, Ui.dp(a, 3), 0, 0);
+            TextView omsView = Ui.text(a, oms.isEmpty() ? "+ omschrijving" : oms, 15,
+                    oms.isEmpty() ? Ui.FAINT : Ui.TEXT, false);
+            omsView.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
             lbl.addView(omsView);
             lbl.setOnClickListener(x -> editNote(k, idx));
             row.addView(lbl, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));

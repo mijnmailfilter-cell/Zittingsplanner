@@ -280,7 +280,7 @@ public class ZittingActivity extends Activity {
                     JSONObject k = zaken.optJSONObject(i);
                     if (!Stages.applies(s, k)) continue;
                     rows.addView(checkRow(Stages.key(s, i), k, Store.zaakLabel(k, i),
-                            s.id.equals("vonnispv") ? (k.optBoolean("inh") ? "vonnis" : "PV") : null, i, rowBoxes));
+                            null, i, rowBoxes));
                 }
         }
 
@@ -356,9 +356,12 @@ public class ZittingActivity extends Activity {
         }
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(Ui.text(this, main, 16, Ui.TEXT, false));
+        // Achter het letterrondje alleen de omschrijving (als die er is), daaronder soort + naam
+        if (main != null && !main.isEmpty()) texts.addView(Ui.text(this, main, 16, Ui.TEXT, false));
         if (k != null) {
-            TextView sub = Ui.text(this, "", 13, Ui.DIM, false);
+            boolean alone = main == null || main.isEmpty();
+            TextView sub = Ui.text(this, "", alone ? 15 : 13, alone ? Ui.alpha(Ui.TEXT, 0.7f) : Ui.DIM, false);
+            if (!alone) sub.setPadding(0, Ui.dp(this, 3), 0, 0);
             sub.setTag(extra);
             texts.addView(sub);
             if (index >= 0) subsPerZaak.get(index).add(sub);

@@ -46,7 +46,11 @@ final class Store {
         List<JSONObject> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(prefs(c).getString(KEY, "[]"));
-            for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject z = a.getJSONObject(i);
+                migrate(z);
+                out.add(z);
+            }
         } catch (JSONException ignored) {}
         return out;
     }
@@ -156,10 +160,25 @@ final class Store {
         return k;
     }
 
-    /** "Zaak 1  (hond geslagen)" — de korte omschrijving alleen als die er is. */
+    /** Tekst achter het letterrondje: de korte omschrijving (of leeg). */
     static String zaakLabel(JSONObject k, int i) {
-        String oms = k == null ? "" : k.optString("oms").trim();
-        return "Zaak " + (i + 1) + (oms.isEmpty() ? "" : "  (" + oms + ")");
+        return k == null ? "" : k.optString("oms").trim();
+    }
+
+    /** Oude vinkjes "Vonnis / PV" verdelen over de nieuwe blokken Vonnis en PV. */
+    private static void migrate(JSONObject z) {
+        JSONObject checks = z.optJSONObject("checks");
+        JSONArray zaken = z.optJSONArray("zaken");
+        if (checks == null || zaken == null) return;
+        try {
+            for (int i = 0; i < zaken.length(); i++) {
+                String old = "vonnispv:" + i;
+                if (!checks.has(old)) continue;
+                boolean inh = zaken.optJSONObject(i).optBoolean("inh");
+                if (checks.optBoolean(old)) checks.put((inh ? "vonnis:" : "pv:") + i, true);
+                checks.remove(old);
+            }
+        } catch (JSONException ignored) {}
     }
 
     /** "S (hond geslagen)" of "S". */
