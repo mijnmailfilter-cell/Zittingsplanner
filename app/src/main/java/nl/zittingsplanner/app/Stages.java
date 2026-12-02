@@ -7,8 +7,8 @@ import org.json.JSONObject;
 final class Stages {
     private Stages() {}
 
-    /** Eén vinkje voor de hele zitting. */
-    static final int SINGLE = 0;
+    /** Appointeren: klaar zodra de zaken zijn ingevuld. */
+    static final int APPOINT = 0;
     /** Per zaak een naamveld. */
     static final int NAMES = 1;
     /** Eén naamveld voor de hele zitting. */
@@ -25,7 +25,7 @@ final class Stages {
     }
 
     static final Stage[] LIST = {
-            new Stage("appointeren", "Appointeren", SINGLE),
+            new Stage("appointeren", "Appointeren", APPOINT),
             new Stage("verdelen", "Verdelen", NAMES),
             new Stage("griffier", "Voorbereid door griffier", ALL),
             new Stage("zelfvoorbereid", "Zelf voorbereid", ALL),
@@ -56,9 +56,9 @@ final class Stages {
         if (checks == null) checks = new JSONObject();
         int done = 0, total = 0;
         switch (s.type) {
-            case SINGLE:
+            case APPOINT:
                 total = 1;
-                if (checks.optBoolean(s.id)) done = 1;
+                if (zaken.length() > 0) done = 1;
                 break;
             case ONE_NAME:
                 // Uitspraak alleen als er minstens één inhoudelijke zaak is

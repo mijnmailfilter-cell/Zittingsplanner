@@ -73,7 +73,6 @@ public class ZittingActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        if (zaken.length() == 0) body.addView(emptyCard());
 
         for (Stages.Stage s : Stages.LIST) {
             int[] c = Stages.count(s, z);
@@ -173,14 +172,6 @@ public class ZittingActivity extends Activity {
         blp.topMargin = Ui.dp(this, 14);
         h.addView(totalBar, blp);
 
-        if (zaken.length() > 0) {
-            TextView edit = Ui.chip(this, "✎  Zaken bewerken", Ui.alpha(ink, 0.12f), ink);
-            edit.setOnClickListener(v -> new NewFlow(this, x -> {}).edit(z, this::recreate));
-            LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            el.topMargin = Ui.dp(this, 16);
-            h.addView(edit, el);
-        }
         return h;
     }
 
@@ -224,28 +215,6 @@ public class ZittingActivity extends Activity {
                     dateView.setText(bigDate(nd));
                     weekdayView.setText(weekday(nd));
                 }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()).show();
-    }
-
-    private View emptyCard() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 16);
-        c.setPadding(p, p, p, p);
-        c.setBackground(Ui.round(this, Ui.CARD, 24, 0));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(this, 10);
-        c.setLayoutParams(lp);
-        c.addView(Ui.text(this, "Nog geen zaken ingevuld", 18, Ui.TEXT, Ui.MEDIUM));
-        TextView t = Ui.text(this, "Deze zitting komt uit je agenda. Vul het aantal zaken, de letters en inhoudelijk/proforma in.",
-                14, Ui.DIM, false);
-        t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 12));
-        c.addView(t);
-        TextView b = Ui.button(this, "Zaken invullen", ink, 17);
-        b.setTextColor(bg);
-        b.setOnClickListener(v -> new NewFlow(this, x -> recreate()).fill(z));
-        c.addView(b);
-        return c;
     }
 
     // ---------- stadium ----------
@@ -297,8 +266,8 @@ public class ZittingActivity extends Activity {
         card.addView(rows);
 
         switch (s.type) {
-            case Stages.SINGLE:
-                rows.addView(checkRow(s.id, null, "Gedaan", null, -1, rowBoxes));
+            case Stages.APPOINT:
+                rows.addView(appointRow());
                 break;
             case Stages.ONE_NAME:
                 rows.addView(oneNameRow());
@@ -317,7 +286,7 @@ public class ZittingActivity extends Activity {
 
         // Al afgeronde stadia beginnen ingeklapt
         int[] c0 = Stages.count(s, z);
-        if (c0[0] == c0[1]) rows.setVisibility(View.GONE);
+        if (c0[0] == c0[1] && s.type != Stages.APPOINT) rows.setVisibility(View.GONE);
 
         counterUpdaters.add(() -> {
             int[] c = Stages.count(s, z);
@@ -333,6 +302,45 @@ public class ZittingActivity extends Activity {
             refreshCounts();
         });
         return card;
+    }
+
+    /** Appointeren: zaken invullen, of (als dat gedaan is) de letters + bewerken. */
+    private View appointRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int p = Ui.dp(this, 8);
+        row.setPadding(p, 0, p, p);
+        if (zaken.length() == 0) {
+            TextView b = Ui.button(this, "Zaken invullen", ink, 16);
+            b.setTextColor(bg);
+            b.setOnClickListener(v -> new NewFlow(this, x -> recreate()).fill(z));
+            row.addView(b, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            return row;
+        }
+        LinearLayout letters = new LinearLayout(this);
+        letters.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < zaken.length(); i++) {
+            JSONObject k = zaken.optJSONObject(i);
+            int s = Ui.dp(this, 28);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
+            lp.rightMargin = Ui.dp(this, 4);
+            TextView bdg = Ui.badge(this, k.optString("l"), k.optBoolean("inh"), ink);
+            bdg.setTextSize(13);
+            letters.addView(bdg, lp);
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(letters);
+        row.addView(hs, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView edit = Ui.chip(this, "✎  Bewerken", Ui.alpha(ink, 0.12f), ink);
+        edit.setOnClickListener(v -> new NewFlow(this, x -> {}).edit(z, this::recreate));
+        LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        el.leftMargin = Ui.dp(this, 8);
+        row.addView(edit, el);
+        return row;
     }
 
     /** Badge + "Zaak 1" + ondertitel. */

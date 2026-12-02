@@ -21,7 +21,7 @@ De zitting krijgt de datum van vandaag; tik bovenaan op de datum om die te wijzi
 ## Uit je agenda
 De app leest (na toestemming) de agenda **WERK** op je telefoon. Elke komende afspraak
 waarvan de titel met **MK** begint (MK, MKC1, …) wordt automatisch een zitting, met datum,
-tijd en titel. Zaken vul je daarna in via **Zaken invullen**. Verplaatst de afspraak, dan
+tijd en titel. Zaken vul je daarna in bij **Appointeren**. Verplaatst de afspraak, dan
 schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
 
 ## Wijzigen
@@ -34,7 +34,7 @@ schuift de zitting mee. Een verwijderde agenda-zitting komt niet terug.
 ## De lijst
 | Stadium | Wat |
 |---|---|
-| Appointeren | één vinkje |
+| Appointeren | zaken invullen (aantal, letters, inhoudelijk/proforma); klaar zodra ingevuld |
 | Verdelen | naam per zaak |
 | Voorbereid door griffier | alle zaken |
 | Zelf voorbereid | alle zaken |

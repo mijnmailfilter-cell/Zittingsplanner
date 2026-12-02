@@ -352,8 +352,7 @@ public class MainActivity extends Activity {
         // Rij 3: volgende stap
         JSONArray zaken = z.optJSONArray("zaken");
         String next;
-        if (zaken == null || zaken.length() == 0) next = "Zaken nog invullen";
-        else if (klaar) next = "Alles afgevinkt";
+        if (klaar) next = "Alles afgevinkt";
         else next = "Volgende  ·  " + Stages.next(z).title;
         TextView nv = Ui.text(this, next, 15, Ui.alpha(ink, 0.85f), Ui.MEDIUM);
         nv.setPadding(0, Ui.dp(this, 12), 0, 0);
