@@ -1,35 +1,49 @@
 package nl.zittingsplanner.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.os.Bundle;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import android.content.res.ColorStateList;
-import android.Manifest;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Bundle;
 import android.provider.Settings;
-import android.widget.CheckBox;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
-/** Overzicht van alle zittingen + knop voor een nieuwe zitting. */
+/** Overzicht: maandkiezer bovenaan en de zittingen als kaartenbak. */
 public class MainActivity extends Activity {
 
-    private LinearLayout list;
-    private boolean showDone = false;
-    private int syncResult = 0;
     private static final int REQ_CAL = 7;
+    /** Hoeveel van elke kaart onder de volgende verdwijnt. */
+    private static final int OVERLAP_DP = 46;
+
+    private ScrollView scroll;
+    private LinearLayout list;
+    private TextView prevMonth, curMonth, nextMonth, curYear;
+    private YearMonth month = YearMonth.now();
+    private boolean showDone = false;
+    private boolean askedFromCard = false;
+    private int syncResult = 0;
+
+    /** Kaarten van lopende zittingen met hun datum, voor de maandkiezer. */
+    private final List<View> cards = new ArrayList<>();
+    private final List<LocalDate> cardDates = new ArrayList<>();
+    private boolean firstRender = true;
+    private boolean jumping = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -38,29 +52,35 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
-        int p = Ui.dp(this, 16);
-        root.setPadding(p, p, p, p);
+        int p = Ui.dp(this, 18);
+        root.setPadding(p, Ui.dp(this, 10), p, 0);
 
-        TextView title = Ui.text(this, "Zittingsplanner", 28, Ui.TEXT, true);
-        title.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), 0, Ui.dp(this, 12));
-        root.addView(title);
+        // Titel + ronde plusknop
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = Ui.text(this, "Zittingen", 26, Ui.TEXT, Ui.MEDIUM);
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView plus = Ui.text(this, "+", 28, Ui.TEXT, Ui.LIGHT);
+        plus.setGravity(Gravity.CENTER);
+        plus.setBackground(Ui.ripple(this, Ui.CARD2, 100, 0));
+        plus.setOnClickListener(v -> new NewFlow(this, z -> open(z, 0)).start());
+        int s = Ui.dp(this, 52);
+        top.addView(plus, new LinearLayout.LayoutParams(s, s));
+        root.addView(top);
 
-        ScrollView sv = new ScrollView(this);
+        root.addView(monthBar());
+
+        scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        sv.addView(list);
-        root.addView(sv, new LinearLayout.LayoutParams(
+        list.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 40));
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        TextView add = Ui.button(this, "＋  Nieuwe zitting", Ui.ACCENT, 19);
-        add.setTextColor(Ui.BG);
-        int h = Ui.dp(this, 18);
-        add.setPadding(0, h, 0, h);
-        add.setOnClickListener(v -> new NewFlow(this, z -> open(z.optLong("id"))).start());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(this, 12);
-        root.addView(add, lp);
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> followScroll(y));
 
         Ui.applyInsets(root);
         setContentView(root);
@@ -71,22 +91,23 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
-        super.onRequestPermissionsResult(code, perms, results);
-        if (code == REQ_CAL) {
-            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
-            if (!ok && !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)
-                    && askedFromCard) {
-                // Definitief geweigerd: naar de app-instellingen
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.parse("package:" + getPackageName())));
-            }
-            askedFromCard = false;
-            syncAndRender();
-        }
+    protected void onResume() {
+        super.onResume();
+        syncAndRender();
     }
 
-    private boolean askedFromCard = false;
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code != REQ_CAL) return;
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (!ok && askedFromCard && !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALENDAR)) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        }
+        askedFromCard = false;
+        syncAndRender();
+    }
 
     private void syncAndRender() {
         try {
@@ -97,25 +118,112 @@ public class MainActivity extends Activity {
         render();
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        syncAndRender();
+    private void open(JSONObject z, int colorIndex) {
+        startActivity(new Intent(this, ZittingActivity.class)
+                .putExtra("id", z.optLong("id"))
+                .putExtra("color", colorIndex));
     }
 
-    private void open(long id) {
-        startActivity(new Intent(this, ZittingActivity.class).putExtra("id", id));
+    // ---------- maandkiezer ----------
+
+    private View monthBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(Ui.round(this, Ui.CARD, 28, 0));
+        int p = Ui.dp(this, 18);
+        bar.setPadding(p, Ui.dp(this, 14), p, Ui.dp(this, 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 16);
+        lp.bottomMargin = Ui.dp(this, 10);
+        bar.setLayoutParams(lp);
+
+        prevMonth = Ui.text(this, "", 26, Ui.FAINT, Ui.REGULAR);
+        prevMonth.setOnClickListener(v -> jump(month.minusMonths(1)));
+        bar.addView(prevMonth, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView left = Ui.text(this, "‹", 26, Ui.DIM, Ui.LIGHT);
+        left.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 3));
+        left.setOnClickListener(v -> jump(month.minusMonths(1)));
+        bar.addView(left);
+
+        LinearLayout mid = new LinearLayout(this);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setGravity(Gravity.CENTER_HORIZONTAL);
+        curMonth = Ui.text(this, "", 34, Ui.TEXT, Ui.DISPLAY);
+        mid.addView(curMonth);
+        curYear = Ui.text(this, "", 12, Ui.DIM, Ui.MEDIUM);
+        curYear.setVisibility(View.GONE);
+        mid.addView(curYear);
+        mid.setMinimumWidth(Ui.dp(this, 96));
+        bar.addView(mid);
+
+        TextView right = Ui.text(this, "›", 26, Ui.DIM, Ui.LIGHT);
+        right.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 3));
+        right.setOnClickListener(v -> jump(month.plusMonths(1)));
+        bar.addView(right);
+
+        nextMonth = Ui.text(this, "", 26, Ui.FAINT, Ui.REGULAR);
+        nextMonth.setGravity(Gravity.END);
+        nextMonth.setOnClickListener(v -> jump(month.plusMonths(1)));
+        bar.addView(nextMonth, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return bar;
     }
+
+    static String mon(YearMonth m) {
+        return m.getMonth().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "").toUpperCase(Store.NL);
+    }
+
+    private void showMonth(YearMonth m) {
+        month = m;
+        prevMonth.setText(mon(m.minusMonths(1)));
+        curMonth.setText(mon(m));
+        nextMonth.setText(mon(m.plusMonths(1)));
+        boolean otherYear = m.getYear() != LocalDate.now().getYear();
+        curYear.setText(String.valueOf(m.getYear()));
+        curYear.setVisibility(otherYear ? View.VISIBLE : View.GONE);
+    }
+
+    /** Maand kiezen en naar de eerste zitting in (of na) die maand scrollen. */
+    private void jump(YearMonth m) {
+        showMonth(m);
+        jumping = true;
+        int target = -1;
+        for (int i = 0; i < cardDates.size(); i++) {
+            if (!cardDates.get(i).isBefore(m.atDay(1))) { target = i; break; }
+        }
+        int y;
+        if (target >= 0) y = cards.get(target).getTop();
+        else if (!cards.isEmpty()) y = cards.get(cards.size() - 1).getTop();
+        else y = 0;
+        scroll.smoothScrollTo(0, Math.max(0, y - Ui.dp(this, 4)));
+        scroll.postDelayed(() -> jumping = false, 700);
+    }
+
+    /** Tijdens scrollen de maand van de bovenste kaart tonen. */
+    private void followScroll(int y) {
+        if (jumping || cards.isEmpty()) return;
+        int idx = 0;
+        for (int i = 0; i < cards.size(); i++) {
+            if (cards.get(i).getTop() <= y + Ui.dp(this, 30)) idx = i;
+        }
+        YearMonth m = YearMonth.from(cardDates.get(idx));
+        if (!m.equals(month)) showMonth(m);
+    }
+
+    // ---------- lijst ----------
 
     private void render() {
         list.removeAllViews();
+        cards.clear();
+        cardDates.clear();
         list.addView(calendarStatus());
 
         List<JSONObject> all = Store.all(this);
-        List<JSONObject> active = new java.util.ArrayList<>(), done = new java.util.ArrayList<>();
+        List<JSONObject> active = new ArrayList<>(), done = new ArrayList<>();
         for (JSONObject z : all) (z.optBoolean("done") ? done : active).add(z);
-        // Lopend: eerstvolgende bovenaan. Afgerond: meest recente bovenaan.
-        java.util.Comparator<JSONObject> byDate = (x, y) -> {
+        Comparator<JSONObject> byDate = (x, y) -> {
             int c = x.optString("date").compareTo(y.optString("date"));
             return c != 0 ? c : x.optString("time").compareTo(y.optString("time"));
         };
@@ -123,24 +231,51 @@ public class MainActivity extends Activity {
         done.sort(byDate.reversed());
 
         if (all.isEmpty()) {
-            TextView e = Ui.text(this,
-                    "Nog geen zittingen.\n\nTik op  ＋ Nieuwe zitting  om te beginnen.",
-                    16, Ui.DIM, false);
+            TextView e = Ui.text(this, "Nog geen zittingen.\n\nTik op  +  om er een te maken.", 16, Ui.DIM, false);
             e.setGravity(Gravity.CENTER);
             e.setPadding(0, Ui.dp(this, 60), 0, 0);
             list.addView(e);
+            showMonth(YearMonth.now());
             return;
         }
-        for (JSONObject z : active) list.addView(card(z, false));
+
+        for (int i = 0; i < active.size(); i++) {
+            JSONObject z = active.get(i);
+            View card = card(z, i, i == 0);
+            list.addView(card);
+            cards.add(card);
+            LocalDate d;
+            try { d = LocalDate.parse(z.optString("date")); } catch (Exception ex) { d = LocalDate.now(); }
+            cardDates.add(d);
+        }
 
         if (!done.isEmpty()) {
             TextView head = Ui.text(this, (showDone ? "▾  " : "▸  ") + "Afgerond (" + done.size() + ")",
-                    17, Ui.DIM, true);
-            int p = Ui.dp(this, 6);
-            head.setPadding(p, Ui.dp(this, 14), p, Ui.dp(this, 14));
+                    16, Ui.DIM, Ui.MEDIUM);
+            head.setPadding(Ui.dp(this, 6), Ui.dp(this, active.isEmpty() ? 8 : 26), 0, Ui.dp(this, 14));
             head.setOnClickListener(v -> { showDone = !showDone; render(); });
             list.addView(head);
-            if (showDone) for (JSONObject z : done) list.addView(card(z, true));
+            if (showDone) {
+                for (int i = 0; i < done.size(); i++) list.addView(card(done.get(i), -1, i == 0));
+            }
+        }
+
+        // Eerste keer: naar de eerstvolgende zitting springen
+        if (firstRender) {
+            firstRender = false;
+            LocalDate today = LocalDate.now();
+            int idx = -1;
+            for (int i = 0; i < cardDates.size(); i++) if (!cardDates.get(i).isBefore(today)) { idx = i; break; }
+            if (idx < 0 && !cardDates.isEmpty()) idx = cardDates.size() - 1;
+            if (idx >= 0) {
+                final YearMonth m = YearMonth.from(cardDates.get(idx));
+                showMonth(m);
+                list.post(() -> jump(m));
+            } else {
+                showMonth(YearMonth.now());
+            }
+        } else {
+            showMonth(month);
         }
     }
 
@@ -148,18 +283,17 @@ public class MainActivity extends Activity {
         String msg;
         boolean clickable = false;
         if (syncResult == CalendarSync.NO_PERMISSION) {
-            msg = "📅  Agenda niet gekoppeld — tik om toegang te geven";
+            msg = "Agenda niet gekoppeld — tik om toegang te geven";
             clickable = true;
         } else if (syncResult == CalendarSync.NO_CALENDAR) {
-            msg = "📅  Geen agenda 'WERK' gevonden. Wel: " + CalendarSync.foundCalendars;
+            msg = "Geen agenda 'WERK' gevonden. Wel: " + CalendarSync.foundCalendars;
         } else {
             int n = CalendarSync.upcoming;
-            msg = "📅  WERK-agenda  ·  " + n + (n == 1 ? " komende MK-zitting" : " komende MK-zittingen")
+            msg = "WERK-agenda  ·  " + n + (n == 1 ? " komende zitting" : " komende zittingen")
                     + (syncResult > 0 ? "  ·  " + syncResult + " nieuw" : "");
         }
-        TextView t = Ui.text(this, msg, 13, clickable ? Ui.ACCENT : Ui.DIM, clickable);
-        int p = Ui.dp(this, 6);
-        t.setPadding(p, 0, p, Ui.dp(this, 10));
+        TextView t = Ui.text(this, msg, 13, clickable ? Ui.TEXT : Ui.DIM, clickable);
+        t.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), Ui.dp(this, 12));
         if (clickable) {
             t.setOnClickListener(v -> {
                 askedFromCard = true;
@@ -169,102 +303,74 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private View card(JSONObject z, boolean isDone) {
-        long id = z.optLong("id");
+    /** Eén kaart: weekdag, grote datum, dagdeel, percentage en volgende stap. */
+    private View card(JSONObject z, int colorIndex, boolean first) {
+        int[] col = Ui.color(colorIndex);
+        int bg = col[0], ink = col[1];
+
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 16);
-        c.setPadding(p, p, p, p);
-        c.setBackground(Ui.ripple(this, Ui.CARD, 18, Ui.STROKE));
+        int px = Ui.dp(this, 24);
+        c.setPadding(px, Ui.dp(this, 20), px, Ui.dp(this, 20 + OVERLAP_DP));
+        c.setBackground(Ui.ripple(this, bg, 30, 0));
+        c.setElevation(Ui.dp(this, 3));
         c.setClickable(true);
-        c.setOnClickListener(v -> open(id));
+        c.setOnClickListener(v -> open(z, colorIndex));
         c.setOnLongClickListener(v -> { confirmDelete(z); return true; });
 
-        // Bovenste regel: (MKC1 · 09:30) + datum, rechts het afvinkje voor de hele zitting
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        String sub = Store.subtitle(z);
-        if (!sub.isEmpty()) titles.addView(Ui.text(this, sub, 14, Ui.ACCENT, true));
-        titles.addView(Ui.text(this, Store.niceDate(z.optString("date")), 18, Ui.TEXT, true));
-        top.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        CheckBox doneCb = new CheckBox(this);
-        doneCb.setButtonTintList(ColorStateList.valueOf(Ui.OK));
-        doneCb.setScaleX(1.3f);
-        doneCb.setScaleY(1.3f);
-        doneCb.setChecked(isDone);
-        doneCb.setOnClickListener(v -> {
-            try { z.put("done", doneCb.isChecked()); } catch (org.json.JSONException ignored) {}
-            Store.put(this, z);
-            render();
-        });
-        top.addView(doneCb);
-        c.addView(top);
+        LocalDate d;
+        try { d = LocalDate.parse(z.optString("date")); } catch (Exception e) { d = LocalDate.now(); }
+        String weekday = d.getDayOfWeek().getDisplayName(TextStyle.FULL, Store.NL);
+        weekday = weekday.substring(0, 1).toUpperCase(Store.NL) + weekday.substring(1);
 
-        // Zaken als letters, met aantallen
-        JSONArray zaken = z.optJSONArray("zaken");
-        int inh = 0, pf = 0;
-        LinearLayout letters = new LinearLayout(this);
-        letters.setOrientation(LinearLayout.HORIZONTAL);
-        letters.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
-        for (int i = 0; zaken != null && i < zaken.length(); i++) {
-            JSONObject k = zaken.optJSONObject(i);
-            boolean isInh = k.optBoolean("inh");
-            if (isInh) inh++; else pf++;
-            TextView bdg = Ui.badge(this, k.optString("l"), isInh);
-            bdg.setTextSize(13);
-            int s = Ui.dp(this, 26);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-            lp.rightMargin = Ui.dp(this, 5);
-            letters.addView(bdg, lp);
-        }
-        if (zaken == null || zaken.length() == 0) {
-            TextView todo = Ui.text(this, "Zaken nog invullen  ›", 15, Ui.ACCENT, true);
-            todo.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 6));
-            c.addView(todo);
-        } else {
-            c.addView(letters);
-        }
+        // Rij 1: weekdag + dagdeel
+        LinearLayout r1 = new LinearLayout(this);
+        r1.setOrientation(LinearLayout.HORIZONTAL);
+        r1.setGravity(Gravity.CENTER_VERTICAL);
+        r1.addView(Ui.text(this, weekday, 17, ink, Ui.REGULAR),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        String dd = Store.dagdeel(z);
+        if (!dd.isEmpty()) r1.addView(Ui.chip(this, dd, ink, bg));
+        c.addView(r1);
 
-        int n = inh + pf;
-        if (n > 0) c.addView(Ui.text(this, n + (n == 1 ? " zaak" : " zaken") + "  ·  "
-                + inh + " inhoudelijk  ·  " + pf + " proforma", 13, Ui.DIM, false));
-
+        // Rij 2: grote datum + percentage
         int[] cnt = Stages.countAll(z);
         int pct = cnt[1] == 0 ? 0 : Math.round(100f * cnt[0] / cnt[1]);
-        boolean klaar = cnt[0] == cnt[1];
+        boolean klaar = cnt[1] > 0 && cnt[0] == cnt[1];
+        LinearLayout r2 = new LinearLayout(this);
+        r2.setOrientation(LinearLayout.HORIZONTAL);
+        r2.setGravity(Gravity.BOTTOM);
+        r2.setPadding(0, Ui.dp(this, 6), 0, 0);
+        String date = d.getDayOfMonth() + " " + mon(YearMonth.from(d));
+        r2.addView(Ui.text(this, date, 46, ink, Ui.LIGHT),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView pctView = Ui.text(this, klaar ? "✓" : pct + "%", 30, ink, Ui.DISPLAY);
+        pctView.setPadding(0, 0, 0, Ui.dp(this, 4));
+        r2.addView(pctView);
+        c.addView(r2);
 
-        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
-        bar.setProgress(pct);
-        bar.setProgressTintList(ColorStateList.valueOf(klaar ? Ui.OK : Ui.ACCENT));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF2E3746));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 8));
-        blp.topMargin = Ui.dp(this, 12);
-        c.addView(bar, blp);
+        // Rij 3: volgende stap
+        JSONArray zaken = z.optJSONArray("zaken");
+        String next;
+        if (zaken == null || zaken.length() == 0) next = "Zaken nog invullen";
+        else if (klaar) next = "Alles afgevinkt";
+        else next = "Volgende  ·  " + Stages.next(z).title;
+        TextView nv = Ui.text(this, next, 15, Ui.alpha(ink, 0.85f), Ui.MEDIUM);
+        nv.setPadding(0, Ui.dp(this, 12), 0, 0);
+        c.addView(nv);
 
-        Stages.Stage next = Stages.next(z);
-        String status = isDone ? "✓  Zitting afgerond" + (klaar ? "" : "   ·   " + pct + "% afgevinkt")
-                : klaar ? "✓  Alles afgevinkt" : pct + "%   ·   Volgende: " + next.title;
-        TextView st = Ui.text(this, status, 14, (klaar || isDone) ? Ui.OK : Ui.TEXT, false);
-        st.setPadding(0, Ui.dp(this, 8), 0, 0);
-        c.addView(st);
-
-        if (isDone) c.setAlpha(0.5f);
-        FrameLayout wrap = new FrameLayout(this);
-        wrap.setPadding(0, 0, 0, Ui.dp(this, 12));
-        wrap.addView(c);
-        return wrap;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (!first) lp.topMargin = -Ui.dp(this, OVERLAP_DP);
+        c.setLayoutParams(lp);
+        return c;
     }
 
     private void confirmDelete(JSONObject z) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.DialogTheme)
                 .setTitle("Zitting verwijderen?")
                 .setMessage(Store.niceDate(z.optString("date")))
-                .setPositiveButton("Verwijderen", (d, w) -> {
+                .setPositiveButton("Verwijderen", (dlg, w) -> {
                     Store.delete(this, z);
                     render();
                 })

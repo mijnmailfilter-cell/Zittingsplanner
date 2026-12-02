@@ -110,12 +110,14 @@ final class CalendarSync {
         // 3. Alle MK-afspraken per dag bundelen (ochtend + middag = één zitting)
         Map<String, String[]> perDay = new LinkedHashMap<>();      // datum -> {tijd, titel}
         Map<String, Set<String>> evPerDay = new LinkedHashMap<>(); // datum -> afspraak-sleutels
+        Map<String, boolean[]> partsPerDay = new LinkedHashMap<>(); // datum -> {ochtend, middag}
         try (Cursor cur = cr.query(ub.build(),
                 new String[]{CalendarContract.Instances.EVENT_ID,
                         CalendarContract.Instances.BEGIN,
                         CalendarContract.Instances.TITLE,
                         CalendarContract.Instances.RRULE,
-                        CalendarContract.Instances.ALL_DAY},
+                        CalendarContract.Instances.ALL_DAY,
+                        CalendarContract.Instances.END},
                 sel.toString(), null, CalendarContract.Instances.BEGIN + " ASC")) {
             while (cur != null && cur.moveToNext()) {
                 String title = cur.getString(2) == null ? "" : cur.getString(2).trim();
@@ -133,6 +135,18 @@ final class CalendarSync {
                 // Gesorteerd op begintijd, dus de eerste van de dag (ochtend) bepaalt tijd en titel
                 if (!perDay.containsKey(date)) perDay.put(date, new String[]{time, title});
                 evPerDay.computeIfAbsent(date, d -> new LinkedHashSet<>()).add(ev);
+
+                // Ochtend = begint vóór 12:30; middag = loopt na 13:00 door. Hele-dag-afspraak = beide.
+                boolean[] parts = partsPerDay.computeIfAbsent(date, d -> new boolean[2]);
+                if (allDay) {
+                    parts[0] = parts[1] = true;
+                } else {
+                    LocalDateTime end = LocalDateTime.ofInstant(Instant.ofEpochMilli(cur.getLong(5)), ZoneId.systemDefault());
+                    int bMin = dt.getHour() * 60 + dt.getMinute();
+                    int eMin = end.toLocalDate().isAfter(dt.toLocalDate()) ? 24 * 60 : end.getHour() * 60 + end.getMinute();
+                    if (bMin < 12 * 60 + 30) parts[0] = true;
+                    if (eMin > 13 * 60) parts[1] = true;
+                }
             }
         }
 
@@ -144,6 +158,8 @@ final class CalendarSync {
         for (Map.Entry<String, String[]> e : perDay.entrySet()) {
             String date = e.getKey(), time = e.getValue()[0], title = e.getValue()[1];
             Set<String> evs = evPerDay.get(date);
+            boolean[] parts = partsPerDay.get(date);
+            String dd = (parts[0] && parts[1]) ? "Hele dag" : parts[0] ? "Ochtend" : "Middag";
             String key = "d" + date;
             try {
                 // Bestaande zitting: zelfde dag, of (verplaatst) een van dezelfde afspraken
@@ -165,9 +181,17 @@ final class CalendarSync {
                         changed = true;
                     }
                     match.put("events", new JSONArray(evs));
+                    // Dagdeel uit de agenda, tenzij je het zelf hebt aangepast en de agenda niet veranderde
+                    if (!dd.equals(match.optString("dagdeelCal"))) {
+                        match.put("dagdeel", dd);
+                        match.put("dagdeelCal", dd);
+                        changed = true;
+                    }
                 } else if (!dismissed.contains(key) && !intersects(dismissed, evs)) {
                     JSONObject z = Store.create(date, time, title, key);
                     z.put("events", new JSONArray(evs));
+                    z.put("dagdeel", dd);
+                    z.put("dagdeelCal", dd);
                     all.add(z);
                     match = z;
                     added++;

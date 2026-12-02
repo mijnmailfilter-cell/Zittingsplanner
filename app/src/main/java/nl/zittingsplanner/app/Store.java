@@ -32,6 +32,11 @@ final class Store {
     private static final String KEY = "all";
     private static final String DISMISSED = "dismissed";
     static final Locale NL = new Locale("nl", "NL");
+    static final String[] DAGDELEN = {"Hele dag", "Ochtend", "Middag"};
+
+    static String dagdeel(JSONObject z) {
+        return z.optString("dagdeel").trim();
+    }
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -50,6 +55,24 @@ final class Store {
         JSONArray a = new JSONArray();
         for (JSONObject o : list) a.put(o);
         prefs(c).edit().putString(KEY, a.toString()).apply();
+    }
+
+    /** Lopende zittingen op datum (eerstvolgende eerst). */
+    static List<JSONObject> active(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        for (JSONObject z : all(c)) if (!z.optBoolean("done")) out.add(z);
+        out.sort((x, y) -> {
+            int r = x.optString("date").compareTo(y.optString("date"));
+            return r != 0 ? r : x.optString("time").compareTo(y.optString("time"));
+        });
+        return out;
+    }
+
+    /** Plek in de kaartenbak (voor de kleur om de beurt); -1 = afgerond (grijs). */
+    static int colorIndex(Context c, JSONObject z) {
+        List<JSONObject> a = active(c);
+        for (int i = 0; i < a.size(); i++) if (a.get(i).optLong("id") == z.optLong("id")) return i;
+        return -1;
     }
 
     static JSONObject get(Context c, long id) {
@@ -104,6 +127,7 @@ final class Store {
             z.put("title", title);
             z.put("cal", cal);
             z.put("done", false);
+            z.put("dagdeel", "");
             z.put("uitspraak", "");
             z.put("zaken", new JSONArray());
             z.put("checks", new JSONObject());

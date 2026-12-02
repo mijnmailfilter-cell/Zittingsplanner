@@ -49,11 +49,11 @@ final class NewFlow {
         v.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(a, 20);
         v.setPadding(p, p, p, Ui.dp(a, 12));
-        TextView t = Ui.text(a, title, 21, Ui.TEXT, true);
+        TextView t = Ui.text(a, title, 22, Ui.TEXT, Ui.MEDIUM);
         v.addView(t);
         if (sub != null) {
             TextView s = Ui.text(a, sub, 14, Ui.DIM, false);
-            s.setPadding(0, Ui.dp(a, 4), 0, 0);
+            s.setPadding(0, Ui.dp(a, 6), 0, 0);
             v.addView(s);
         }
         return v;
@@ -105,7 +105,7 @@ final class NewFlow {
 
     private void show(View content) {
         close();
-        dialog = new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dialog = new AlertDialog.Builder(a, R.style.DialogTheme)
                 .setView(content)
                 .create();
         dialog.setCanceledOnTouchOutside(false);
@@ -113,7 +113,7 @@ final class NewFlow {
         dialog.setOnCancelListener(d -> { if (onEditClose != null) onEditClose.run(); });
         dialog.show();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(Ui.round(a, Ui.CARD, 24, Ui.STROKE));
+            dialog.getWindow().setBackgroundDrawable(Ui.round(a, Ui.BG, 28, 0));
         }
     }
 
@@ -126,12 +126,13 @@ final class NewFlow {
 
     private void askCount() {
         LinearLayout v = box("Hoeveel zaken?",
-                target == null ? null : (Store.subtitle(target).isEmpty() ? "" : Store.subtitle(target) + "  ·  ")
-                        + Store.niceDate(target.optString("date")));
+                target == null ? null : Store.niceDate(target.optString("date"))
+                        + (Store.dagdeel(target).isEmpty() ? "" : "  ·  " + Store.dagdeel(target)));
         GridLayout g = grid(5);
         for (int i = 1; i <= 10; i++) {
             final int count = i;
-            TextView b = Ui.button(a, String.valueOf(i), Ui.CARD2, 22);
+            TextView b = Ui.button(a, String.valueOf(i), Ui.CARD, 22);
+            b.setPadding(0, Ui.dp(a, 16), 0, Ui.dp(a, 16));
             b.setOnClickListener(x -> {
                 n = count;
                 letters = new String[n];
@@ -156,7 +157,7 @@ final class NewFlow {
         GridLayout g = grid(7);
         for (char ch = 'A'; ch <= 'Z'; ch++) {
             final String l = String.valueOf(ch);
-            TextView b = Ui.button(a, l, Ui.CARD2, 19);
+            TextView b = Ui.button(a, l, Ui.CARD, 19);
             int p = Ui.dp(a, 10);
             b.setPadding(0, p, 0, p);
             b.setOnClickListener(x -> {
@@ -186,7 +187,7 @@ final class NewFlow {
         TextView ja = Ui.button(a, "Inhoudelijk", Ui.ACCENT, 18);
         ja.setTextColor(Ui.BG);
         TextView pf = Ui.button(a, "Proforma", Ui.PROFORMA, 18);
-        pf.setTextColor(Ui.BG);
+        pf.setTextColor(Ui.TEXT);
         int h = Ui.dp(a, 22);
         ja.setPadding(0, h, 0, h);
         pf.setPadding(0, h, 0, h);
@@ -201,7 +202,8 @@ final class NewFlow {
         View.OnClickListener pick = x -> {
             inh[i] = (x == ja);
             if (i + 1 < n) askType(i + 1);
-            else finish();
+            else if (target == null) askDagdeel();
+            else finish(null);
         };
         ja.setOnClickListener(pick);
         pf.setOnClickListener(pick);
@@ -214,10 +216,34 @@ final class NewFlow {
         show(v);
     }
 
-    private void finish() {
+    // ---------- stap 4 (alleen zelf aangemaakte zitting): dagdeel ----------
+
+    private void askDagdeel() {
+        LinearLayout v = box("Wanneer is de zitting?", null);
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(0, Ui.dp(a, 14), 0, 0);
+        for (String d : Store.DAGDELEN) {
+            TextView b = Ui.button(a, d, Ui.CARD, 18);
+            b.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 18));
+            b.setOnClickListener(x -> finish(d));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = Ui.dp(a, 8);
+            col.addView(b, lp);
+        }
+        v.addView(col);
+        v.addView(footer(() -> askType(n - 1)));
+        show(v);
+    }
+
+    private void finish(String dagdeel) {
         close();
         JSONObject z = target != null ? target
                 : Store.create(java.time.LocalDate.now().toString(), "", "", "");
+        if (dagdeel != null) {
+            try { z.put("dagdeel", dagdeel); } catch (JSONException ignored) {}
+        }
         Store.setZaken(z, letters, inh);
         Store.put(a, z);
         done.onDone(z);
@@ -267,7 +293,7 @@ final class NewFlow {
 
             boolean isInh = k.optBoolean("inh");
             TextView type = Ui.button(a, isInh ? "Inhoudelijk" : "Proforma", isInh ? Ui.ACCENT : Ui.PROFORMA, 14);
-            type.setTextColor(Ui.BG);
+            type.setTextColor(isInh ? Ui.BG : Ui.TEXT);
             int py = Ui.dp(a, 9);
             type.setPadding(Ui.dp(a, 12), py, Ui.dp(a, 12), py);
             type.setOnClickListener(x -> {
@@ -314,7 +340,7 @@ final class NewFlow {
             TextView ja = Ui.button(a, "Inhoudelijk", Ui.ACCENT, 18);
             TextView pf = Ui.button(a, "Proforma", Ui.PROFORMA, 18);
             ja.setTextColor(Ui.BG);
-            pf.setTextColor(Ui.BG);
+            pf.setTextColor(Ui.TEXT);
             LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             l1.rightMargin = Ui.dp(a, 6);
             LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -359,7 +385,7 @@ final class NewFlow {
         GridLayout g = grid(7);
         for (char ch = 'A'; ch <= 'Z'; ch++) {
             final String l = String.valueOf(ch);
-            TextView b = Ui.button(a, l, Ui.CARD2, 19);
+            TextView b = Ui.button(a, l, Ui.CARD, 19);
             int p = Ui.dp(a, 10);
             b.setPadding(0, p, 0, p);
             b.setOnClickListener(x -> cb.on(l));

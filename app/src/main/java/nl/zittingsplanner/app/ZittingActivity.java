@@ -54,6 +54,9 @@ public class ZittingActivity extends Activity {
             try { z.put("checks", checks); } catch (JSONException ignored) {}
         }
         for (int i = 0; i < zaken.length(); i++) subsPerZaak.add(new ArrayList<>());
+        int[] col = Ui.color(Store.colorIndex(this, z));
+        bg = col[0];
+        ink = col[1];
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -65,7 +68,7 @@ public class ZittingActivity extends Activity {
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 14);
-        body.setPadding(p, Ui.dp(this, 4), p, Ui.dp(this, 24));
+        body.setPadding(p, Ui.dp(this, 4), p, Ui.dp(this, 32));
         sv.addView(body);
         root.addView(sv, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -78,7 +81,7 @@ public class ZittingActivity extends Activity {
             body.addView(section(s));
         }
 
-        TextView del = Ui.button(this, "Zitting verwijderen", Ui.CARD, 15);
+        TextView del = Ui.button(this, "Zitting verwijderen", Ui.BG, 15);
         del.setTextColor(Ui.DANGER);
         del.setOnClickListener(v -> confirmDelete());
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(
@@ -93,90 +96,133 @@ public class ZittingActivity extends Activity {
 
     // ---------- kop ----------
 
+    private int bg, ink;
+    private TextView dagdeelChip;
+
     private View header() {
         LinearLayout h = new LinearLayout(this);
         h.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 14);
-        h.setPadding(p, Ui.dp(this, 8), p, Ui.dp(this, 10));
+        h.setBackground(Ui.round(this, bg, 30, 0));
+        int p = Ui.dp(this, 22);
+        h.setPadding(p, Ui.dp(this, 10), p, Ui.dp(this, 20));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        int m = Ui.dp(this, 14);
+        hl.setMargins(m, Ui.dp(this, 6), m, Ui.dp(this, 4));
+        h.setLayoutParams(hl);
 
+        // Terug + zitting afgerond
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView back = Ui.text(this, "‹", 34, Ui.TEXT, false);
-        back.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 14), Ui.dp(this, 4));
+        TextView back = Ui.text(this, "‹", 34, ink, Ui.LIGHT);
+        back.setPadding(0, 0, Ui.dp(this, 20), Ui.dp(this, 6));
         back.setOnClickListener(v -> finish());
         top.addView(back);
-
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        String sub = Store.subtitle(z);
-        if (!sub.isEmpty()) titles.addView(Ui.text(this, sub, 14, Ui.ACCENT, true));
-        dateView = Ui.text(this, Store.niceDate(z.optString("date")), 20, Ui.TEXT, true);
-        titles.addView(dateView);
-        TextView hint = Ui.text(this, "tik om datum te wijzigen", 12, Ui.DIM, false);
-        titles.addView(hint);
-        titles.setOnClickListener(v -> pickDate());
-        top.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        totalView = Ui.text(this, "", 15, Ui.TEXT, true);
-        top.addView(totalView);
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView doneChip = Ui.chip(this, "", ink, bg);
+        Runnable paintDone = () -> {
+            boolean on = z.optBoolean("done");
+            doneChip.setText(on ? "✓  Zitting afgerond" : "○  Zitting afronden");
+            doneChip.setBackground(Ui.ripple(this, on ? ink : Ui.alpha(ink, 0.12f), 100, 0));
+            doneChip.setTextColor(on ? bg : ink);
+        };
+        paintDone.run();
+        doneChip.setOnClickListener(v -> {
+            try { z.put("done", !z.optBoolean("done")); } catch (JSONException ignored) {}
+            save();
+            paintDone.run();
+        });
+        top.addView(doneChip);
         h.addView(top);
+
+        // Weekdag + dagdeel
+        LocalDate d;
+        try { d = LocalDate.parse(z.optString("date")); } catch (Exception e) { d = LocalDate.now(); }
+        LinearLayout r1 = new LinearLayout(this);
+        r1.setOrientation(LinearLayout.HORIZONTAL);
+        r1.setGravity(Gravity.CENTER_VERTICAL);
+        r1.setPadding(0, Ui.dp(this, 6), 0, 0);
+        weekdayView = Ui.text(this, weekday(d), 18, ink, Ui.REGULAR);
+        r1.addView(weekdayView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dagdeelChip = Ui.chip(this, "", ink, bg);
+        paintDagdeel();
+        dagdeelChip.setOnClickListener(v -> pickDagdeel());
+        r1.addView(dagdeelChip);
+        h.addView(r1);
+
+        // Grote datum + percentage
+        LinearLayout r2 = new LinearLayout(this);
+        r2.setOrientation(LinearLayout.HORIZONTAL);
+        r2.setGravity(Gravity.BOTTOM);
+        r2.setPadding(0, Ui.dp(this, 6), 0, 0);
+        dateView = Ui.text(this, bigDate(d), 52, ink, Ui.LIGHT);
+        dateView.setOnClickListener(v -> pickDate());
+        r2.addView(dateView, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        totalView = Ui.text(this, "", 32, ink, Ui.DISPLAY);
+        totalView.setPadding(0, 0, 0, Ui.dp(this, 6));
+        r2.addView(totalView);
+        h.addView(r2);
 
         totalBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         totalBar.setMax(100);
-        totalBar.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF2E3746));
+        totalBar.setProgressTintList(ColorStateList.valueOf(ink));
+        totalBar.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.alpha(ink, 0.25f)));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 6));
-        blp.topMargin = Ui.dp(this, 10);
+        blp.topMargin = Ui.dp(this, 14);
         h.addView(totalBar, blp);
 
-        // Zaken bewerken + hele zitting afvinken
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setPadding(0, Ui.dp(this, 10), 0, 0);
         if (zaken.length() > 0) {
-            TextView edit = Ui.button(this, "✎  Zaken bewerken", Ui.CARD2, 14);
-            int py = Ui.dp(this, 9);
-            edit.setPadding(Ui.dp(this, 14), py, Ui.dp(this, 14), py);
+            TextView edit = Ui.chip(this, "✎  Zaken bewerken", Ui.alpha(ink, 0.12f), ink);
             edit.setOnClickListener(v -> new NewFlow(this, x -> {}).edit(z, this::recreate));
-            actions.addView(edit);
+            LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            el.topMargin = Ui.dp(this, 16);
+            h.addView(edit, el);
         }
-        actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        LinearLayout doneBox = new LinearLayout(this);
-        doneBox.setOrientation(LinearLayout.HORIZONTAL);
-        doneBox.setGravity(Gravity.CENTER_VERTICAL);
-        int pp = Ui.dp(this, 6);
-        doneBox.setPadding(Ui.dp(this, 12), pp, pp, pp);
-        doneBox.setBackground(Ui.ripple(this, Ui.CARD, 12, Ui.STROKE));
-        TextView doneLbl = Ui.text(this, "Zitting afgerond", 14, Ui.TEXT, true);
-        doneBox.addView(doneLbl);
-        CheckBox doneCb = new CheckBox(this);
-        doneCb.setButtonTintList(ColorStateList.valueOf(Ui.OK));
-        doneCb.setChecked(z.optBoolean("done"));
-        doneLbl.setTextColor(doneCb.isChecked() ? Ui.OK : Ui.TEXT);
-        doneCb.setOnCheckedChangeListener((v, on) -> {
-            try { z.put("done", on); } catch (JSONException ignored) {}
-            doneLbl.setTextColor(on ? Ui.OK : Ui.TEXT);
-            save();
-        });
-        doneBox.addView(doneCb);
-        doneBox.setOnClickListener(v -> doneCb.toggle());
-        actions.addView(doneBox);
-        h.addView(actions);
         return h;
+    }
+
+    private TextView weekdayView;
+
+    private static String weekday(LocalDate d) {
+        String w = d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, Store.NL);
+        return w.substring(0, 1).toUpperCase(Store.NL) + w.substring(1);
+    }
+
+    private static String bigDate(LocalDate d) {
+        return d.getDayOfMonth() + " " + MainActivity.mon(java.time.YearMonth.from(d));
+    }
+
+    private void paintDagdeel() {
+        String dd = Store.dagdeel(z);
+        dagdeelChip.setText(dd.isEmpty() ? "+ Dagdeel" : dd);
+        dagdeelChip.setBackground(Ui.ripple(this, dd.isEmpty() ? Ui.alpha(ink, 0.12f) : ink, 100, 0));
+        dagdeelChip.setTextColor(dd.isEmpty() ? ink : bg);
+    }
+
+    private void pickDagdeel() {
+        new AlertDialog.Builder(this, R.style.DialogTheme)
+                .setTitle("Wanneer is de zitting?")
+                .setItems(Store.DAGDELEN, (dlg, which) -> {
+                    try { z.put("dagdeel", Store.DAGDELEN[which]); } catch (JSONException ignored) {}
+                    save();
+                    paintDagdeel();
+                })
+                .show();
     }
 
     private void pickDate() {
         LocalDate d;
         try { d = LocalDate.parse(z.optString("date")); } catch (Exception e) { d = LocalDate.now(); }
-        new DatePickerDialog(this, android.R.style.Theme_DeviceDefault_Dialog_Alert,
+        new DatePickerDialog(this, R.style.DialogTheme,
                 (view, y, m, day) -> {
-                    String iso = LocalDate.of(y, m + 1, day).toString();
-                    try { z.put("date", iso); } catch (JSONException ignored) {}
+                    LocalDate nd = LocalDate.of(y, m + 1, day);
+                    try { z.put("date", nd.toString()); } catch (JSONException ignored) {}
                     save();
-                    dateView.setText(Store.niceDate(iso));
+                    dateView.setText(bigDate(nd));
+                    weekdayView.setText(weekday(nd));
                 }, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()).show();
     }
 
@@ -185,18 +231,18 @@ public class ZittingActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 16);
         c.setPadding(p, p, p, p);
-        c.setBackground(Ui.round(this, Ui.CARD, 18, Ui.ACCENT));
+        c.setBackground(Ui.round(this, Ui.CARD, 24, 0));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(this, 10);
         c.setLayoutParams(lp);
-        c.addView(Ui.text(this, "Nog geen zaken ingevuld", 17, Ui.TEXT, true));
+        c.addView(Ui.text(this, "Nog geen zaken ingevuld", 18, Ui.TEXT, Ui.MEDIUM));
         TextView t = Ui.text(this, "Deze zitting komt uit je agenda. Vul het aantal zaken, de letters en inhoudelijk/proforma in.",
                 14, Ui.DIM, false);
         t.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 12));
         c.addView(t);
-        TextView b = Ui.button(this, "Zaken invullen", Ui.ACCENT, 17);
-        b.setTextColor(Ui.BG);
+        TextView b = Ui.button(this, "Zaken invullen", ink, 17);
+        b.setTextColor(bg);
         b.setOnClickListener(v -> new NewFlow(this, x -> recreate()).fill(z));
         c.addView(b);
         return c;
@@ -207,7 +253,7 @@ public class ZittingActivity extends Activity {
     private View section(Stages.Stage s) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.round(this, Ui.CARD, 18, Ui.STROKE));
+        card.setBackground(Ui.round(this, Ui.CARD, 24, 0));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.topMargin = Ui.dp(this, 10);
@@ -219,7 +265,7 @@ public class ZittingActivity extends Activity {
         head.setGravity(Gravity.CENTER_VERTICAL);
         int p = Ui.dp(this, 16);
         head.setPadding(p, Ui.dp(this, 14), p, Ui.dp(this, 14));
-        TextView title = Ui.text(this, s.title, 17, Ui.TEXT, true);
+        TextView title = Ui.text(this, s.title, 17, Ui.TEXT, Ui.MEDIUM);
         head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView counter = Ui.text(this, "", 14, Ui.DIM, true);
         head.addView(counter);
@@ -228,7 +274,7 @@ public class ZittingActivity extends Activity {
         if (s.type == Stages.ALL || s.type == Stages.VONNIS) {
             // Eén vinkje dat de hele categorie in één keer (af)vinkt
             all = new CheckBox(this);
-            all.setButtonTintList(ColorStateList.valueOf(Ui.OK));
+            all.setButtonTintList(ColorStateList.valueOf(ink));
             all.setScaleX(1.25f);
             all.setScaleY(1.25f);
             LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
@@ -298,7 +344,7 @@ public class ZittingActivity extends Activity {
             int s = Ui.dp(this, 34);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
             lp.rightMargin = Ui.dp(this, 12);
-            row.addView(Ui.badge(this, k.optString("l"), k.optBoolean("inh")), lp);
+            row.addView(Ui.badge(this, k.optString("l"), k.optBoolean("inh"), ink), lp);
         }
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -329,7 +375,7 @@ public class ZittingActivity extends Activity {
         row.setBackground(Ui.ripple(this, Ui.CARD, 12, 0));
 
         CheckBox cb = new CheckBox(this);
-        cb.setButtonTintList(ColorStateList.valueOf(Ui.ACCENT));
+        cb.setButtonTintList(ColorStateList.valueOf(ink));
         cb.setChecked(checks.optBoolean(key));
         cb.setScaleX(1.25f);
         cb.setScaleY(1.25f);
@@ -351,12 +397,13 @@ public class ZittingActivity extends Activity {
         e.setText(value);
         e.setHint(hint);
         e.setTextColor(Ui.TEXT);
-        e.setHintTextColor(0xFF5D6878);
+        e.setHintTextColor(Ui.FAINT);
         e.setTextSize(16);
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         e.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        e.setBackground(Ui.round(this, Ui.CARD2, 10, 0));
+        e.setBackground(Ui.round(this, Ui.BG, 14, 0));
+        e.setTypeface(Ui.font(this, Ui.REGULAR));
         int p = Ui.dp(this, 10);
         e.setPadding(Ui.dp(this, 12), p, Ui.dp(this, 12), p);
         return e;
@@ -404,14 +451,12 @@ public class ZittingActivity extends Activity {
         int[] c = Stages.countAll(z);
         int pct = c[1] == 0 ? 0 : Math.round(100f * c[0] / c[1]);
         boolean klaar = c[0] == c[1];
-        totalView.setText(klaar ? "✓ klaar" : pct + "%");
-        totalView.setTextColor(klaar ? Ui.OK : Ui.TEXT);
+        totalView.setText(klaar ? "✓" : pct + "%");
         totalBar.setProgress(pct);
-        totalBar.setProgressTintList(ColorStateList.valueOf(klaar ? Ui.OK : Ui.ACCENT));
     }
 
     private void confirmDelete() {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.DialogTheme)
                 .setTitle("Zitting verwijderen?")
                 .setMessage(Store.niceDate(z.optString("date")))
                 .setPositiveButton("Verwijderen", (d, w) -> {

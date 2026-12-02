@@ -2,11 +2,19 @@
 
 Android-app om per zitting bij te houden welke stappen al gedaan zijn.
 
+## Uiterlijk
+Licht ontwerp met pastelkaarten (lila, roze, mint, zand — om de beurt) die als een kaartenbak
+over elkaar liggen. Per kaart: weekdag, datum, dagdeel (hele dag / ochtend / middag),
+percentage gereed en de volgende stap. Bovenaan een maandkiezer (‹ DEC ›) die naar de
+eerste zitting van die maand springt en tijdens scrollen meeloopt.
+Lettertype: Inter (SIL Open Font License, zie `licenses/`).
+
 ## Nieuwe zitting
-1. Tik op **＋ Nieuwe zitting**.
+1. Tik op de ronde **+** rechtsboven.
 2. Kies het aantal zaken (1–10).
 3. Tik per zaak de eerste letter aan (met **‹ Terug** herstel je een vergissing).
 4. Kies per zaak **Inhoudelijk** of **Proforma**.
+5. Kies **Hele dag**, **Ochtend** of **Middag** (agenda-zittingen krijgen dit automatisch).
 
 De zitting krijgt de datum van vandaag; tik bovenaan op de datum om die te wijzigen.
 
