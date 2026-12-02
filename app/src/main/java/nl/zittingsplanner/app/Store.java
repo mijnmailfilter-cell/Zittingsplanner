@@ -34,6 +34,14 @@ final class Store {
     static final Locale NL = new Locale("nl", "NL");
     static final String[] DAGDELEN = {"Hele dag", "Ochtend", "Middag"};
 
+    /** Alleen de woorden MK, PR en Kanton. */
+    static String soortLabel(JSONObject z) {
+        String s = z.optString("soort").trim();
+        if (s.isEmpty()) return "MK";
+        if (s.toUpperCase(Locale.ROOT).startsWith("PR")) return "PR";
+        return "Kanton";
+    }
+
     static String dagdeel(JSONObject z) {
         return z.optString("dagdeel").trim();
     }

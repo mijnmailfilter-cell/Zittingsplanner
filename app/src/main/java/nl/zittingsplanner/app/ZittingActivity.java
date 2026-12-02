@@ -183,8 +183,7 @@ public class ZittingActivity extends Activity {
 
     /** "Maandag" of, bij PR/Kanton, "Maandag  ·  PR". */
     private String dayLine(LocalDate d) {
-        String soort = z.optString("soort").trim();
-        return weekday(d) + (soort.isEmpty() ? "" : "  ·  " + soort);
+        return weekday(d) + "  ·  " + Store.soortLabel(z);
     }
 
     /** PR / Kanton: één kaart met de hele afvinklijst. */

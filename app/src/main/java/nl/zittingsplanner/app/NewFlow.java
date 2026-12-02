@@ -141,8 +141,8 @@ final class NewFlow {
     /** Soort zitting: MK (met zaken) of PR / PR gedetineerd / Kanton (korte lijst). */
     private void askKind() {
         LinearLayout v = box("Wat voor zitting?", Store.niceDate(chosenDate));
-        GridLayout g = grid(2);
-        String[] kinds = {"MK", "PR", "PR gedetineerd", "Kanton"};
+        GridLayout g = grid(3);
+        String[] kinds = {"MK", "PR", "Kanton"};
         for (String k : kinds) {
             TextView b = Ui.button(a, k, Ui.CARD, 17);
             b.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 18));

@@ -388,18 +388,38 @@ public class MainActivity extends Activity {
         String wd = d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "").toLowerCase(Store.NL);
         if (wd.length() > 2) wd = wd.substring(0, 2);
         String mon = d.getMonth().getDisplayName(TextStyle.SHORT, Store.NL).replace(".", "");
-        String soort = z.optString("soort").trim();
-        String text = wd + " " + d.getDayOfMonth() + " " + mon + "   |   " + (soort.isEmpty() ? "MK" : soort);
-        c.addView(Ui.text(this, text, 17, ink, Ui.REGULAR),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // Vaste kolommen, zodat alles op elke kaart precies onder elkaar staat
+        addCol(c, wd, ink, 30, Gravity.START);
+        addCol(c, String.valueOf(d.getDayOfMonth()), ink, 26, Gravity.END);
+        addCol(c, mon, ink, 46, Gravity.START).setPadding(Ui.dp(this, 7), 0, 0, 0);
+        View line = new View(this);
+        line.setBackgroundColor(Ui.alpha(ink, 0.35f));
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(Ui.dp(this, 1.5f), Ui.dp(this, 22));
+        ll.leftMargin = Ui.dp(this, 6);
+        ll.rightMargin = Ui.dp(this, 16);
+        c.addView(line, ll);
+        TextView so = Ui.text(this, Store.soortLabel(z), 17, ink, Ui.MEDIUM);
+        c.addView(so, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         String dd = Store.dagdeel(z);
-        if (!dd.isEmpty()) c.addView(Ui.chip(this, dd, ink, bg));
+        if (!dd.isEmpty()) {
+            TextView chip = Ui.chip(this, dd, ink, bg);
+            c.addView(chip, new LinearLayout.LayoutParams(Ui.dp(this, 92), LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         if (!first) lp.topMargin = -Ui.dp(this, OVERLAP_DP);
         c.setLayoutParams(lp);
         return c;
+    }
+
+    private TextView addCol(LinearLayout row, String text, int color, int widthDp, int gravity) {
+        TextView t = Ui.text(this, text, 17, color, Ui.REGULAR);
+        t.setFontFeatureSettings("tnum");
+        t.setGravity(gravity);
+        t.setSingleLine(true);
+        row.addView(t, new LinearLayout.LayoutParams(Ui.dp(this, widthDp), LinearLayout.LayoutParams.WRAP_CONTENT));
+        return t;
     }
 
     private void confirmDelete(JSONObject z) {

@@ -51,7 +51,7 @@ final class CalendarSync {
         if (u.startsWith("MK")) return "";
         // "PR" als los woord (dus niet "Privé")
         if (u.equals("PR") || (u.startsWith("PR") && !Character.isLetter(u.charAt(2)))) {
-            return u.contains("GEDET") ? "PR gedetineerd" : "PR";
+            return "PR";
         }
         if (u.startsWith("KANTON")) return "Kanton";
         return null;
